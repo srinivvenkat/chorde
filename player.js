@@ -2,13 +2,15 @@
 import { voicing } from './chords.js';
 
 const FILES = { C2: 36, E2: 40, Ab2: 44, C3: 48, E3: 52, Ab3: 56, C4: 60, E4: 64, Ab4: 68, C5: 72, E5: 76 };
+const LOW = { E1: 28, Ab1: 32, C2: 36, E2: 40, Ab2: 44, C3: 48, E3: 52, Ab3: 56 };
 const HOW = {   // loudness, seconds between notes of one strum, fade in, fade out, longest time before playing again
   piano: { gain: 3.2, strum: 0, attack: .002, release: .16, hold: 2.4 },
   guitar: { gain: 2.4, strum: .014, attack: .002, release: .12, hold: 2.2 },
   strings: { gain: 2.6, strum: 0, attack: .1, release: .3, hold: 2.6 },
+  bass: { gain: 2.4, strum: 0, attack: .002, release: .06 },   // single notes only
 };
 export async function loadInstrument(ctx, name, base = document.baseURI) {
-  return Promise.all(Object.entries(FILES).map(async ([n, midi]) => {
+  return Promise.all(Object.entries(name === 'bass' ? LOW : FILES).map(async ([n, midi]) => {
     const r = await fetch(new URL(`sounds/${name}-${n}.mp3`, base)); if (!r.ok) throw new Error(`sound ${name}-${n}: ${r.status}`);
     return { midi, buffer: await ctx.decodeAudioData(await r.arrayBuffer()) };
   }));

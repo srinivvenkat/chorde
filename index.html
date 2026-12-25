@@ -37,11 +37,11 @@ button:focus-visible,select:focus-visible,.file:focus-within{outline:3px solid v
 [aria-pressed=true]{background:var(--ink)!important;color:var(--bg)!important}
 #player{border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:0 0 24px;display:grid;gap:8px 12px;grid-template-columns:112px minmax(0,1fr);align-items:center}
 #player>button{font-weight:500;padding:8px 4px}#play{background:var(--go);color:var(--go-ink);border-color:var(--go)}#track{display:flex;align-items:center;gap:10px}#time{flex:none;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
-input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--ink)}input[type=range]:disabled{opacity:.4}#insts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;grid-column:1/-1}#norec{grid-column:1/-1;margin:0}#find,#working{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#find p,#working p{margin:0;flex:1 1 220px;font-variant-numeric:tabular-nums}
-#lines{grid-column:1/-1;display:grid;gap:inherit;grid-template-columns:subgrid}#lines>button{font-weight:500;padding:8px 4px}#how{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--ink)}input[type=range]:disabled{opacity:.4}#insts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;grid-column:1/-1}#norec{grid-column:1/-1;margin:0}#adv{grid-column:1/-1}#adv summary{min-height:44px;padding:10px 0;font-weight:500;cursor:pointer}#adv summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}#adv>div{display:grid;gap:8px}#adv .note{margin:0}#find,#working{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#find p,#working p{margin:0;flex:1 1 220px;font-variant-numeric:tabular-nums}
+#lines{display:grid;gap:8px 12px;grid-template-columns:112px minmax(0,1fr);align-items:center}#lines>button{font-weight:500;padding:8px 4px}#how{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #music{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 16px;margin:0 0 28px}#music p{grid-column:1/-1;margin:0;color:var(--soft)}#music .acts{flex-wrap:nowrap;align-items:center}#music select{width:auto;flex:1}#music button{flex:none}#tempo{flex:1;text-align:center;font-weight:700;font-size:20px}
 #chart .play{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--ink)}
-@media(min-width:900px){#player{grid-template-columns:112px minmax(0,1fr) 112px minmax(0,1fr)}#track{grid-column:2/-1}}
+@media(min-width:900px){#lines,#player{grid-template-columns:112px minmax(0,1fr) 112px minmax(0,1fr)}#track{grid-column:2/-1}}
 #opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:32px;border-top:1.5px solid var(--line);padding-top:20px}
 #opts label{display:grid;gap:6px;font-weight:500}#opts small,.note{color:var(--soft);font-weight:400;font-size:14px}select{width:100%;background:var(--bg)}
 #bar{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1.5px solid var(--line);padding:12px max(16px,4vw);z-index:2}
@@ -62,11 +62,13 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--ink)}input[
 <button id="chon">Chords</button><input type="range" id="chvol" min="0" max="100" aria-label="Chords volume">
 <button id="meton">Metronome</button><input type="range" id="metvol" min="0" max="100" aria-label="Metronome volume">
 <div id="insts" role="group" aria-label="Instrument for the chords"><button data-v="piano">Piano</button><button data-v="guitar">Guitar</button><button data-v="strings">Strings</button></div>
+<details id="adv"><summary>Advanced: melody and bass</summary><div>
+<p class="note">Experimental, and not always faithful to the song.</p>
 <div id="find"><button id="findb">Find melody and bass</button><p class="note">Also improves the chords. The first time downloads 36 MB. It can take a few minutes, and the sound stays on this device.</p></div>
 <div id="working" hidden><p id="findt" role="status"></p><button id="findstop">Cancel</button></div>
 <div id="lines" hidden><button id="melodyon">Melody</button><input type="range" id="melodyvol" min="0" max="100" aria-label="Melody volume">
 <button id="basson">Bass</button><input type="range" id="bassvol" min="0" max="100" aria-label="Bass volume">
-<div id="how" role="group" aria-label="Sound of the melody and bass"><button id="asrec">As recorded</button><button id="asnotes">As notes</button></div></div>
+<div id="how" role="group" aria-label="Sound of the melody and bass"><button id="asrec">From the recording</button><button id="asnotes">As notes</button></div></div></div></details>
 <p class="note" id="norec" hidden>The recording is gone because the page was reloaded, so only the chords can play.</p></section>
 <section id="music" aria-label="Beat and key" hidden>
 <p id="finding" role="status" hidden></p><p id="nobeat" hidden>No steady beat was found, so there are no bars or metronome for this one.</p>

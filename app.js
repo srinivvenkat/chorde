@@ -67,7 +67,7 @@ function show(l, conf) {
   $('sub').textContent = none(l) || unclear ? (quiet ? 'Move the phone closer to the speaker' : '') : (NOTES[q] || []).map(i => ROOTS[(r + i) % 12]).join('  ');
   if (!unclear) $('stage').style.setProperty('--field', colour(l)); $('clock').textContent = clock((head ?? now) * FRAME);
 }
-const HIGH = 76, LOW = 58, lane = k => head !== null && mix[k + 'On'] && lines?.[k].length > 0;   // heights of the note lanes
+const HIGH = 76, LOW = 58, lane = k => head !== null && mix.adv && mix[k + 'On'] && lines?.[k].length > 0;   // heights of the note lanes
 const cv = $('line'), g = cv.getContext('2d'); let edgeOf = null;
 function draw() {
   const W = cv.clientWidth, H = cv.clientHeight, d = devicePixelRatio || 1; if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
@@ -228,7 +228,7 @@ function buttons() {
 
 // ---- playback: the recording and the chart's chords, on one clock ----
 const KEEP = 600;               // seconds of recording kept
-const mix = { rec: 70, chords: 70, met: 70, recOn: true, chordsOn: true, metOn: false, instrument: 'piano', melody: 70, bass: 70, melodyOn: true, bassOn: true, asNotes: false };
+const mix = { rec: 70, chords: 70, met: 70, recOn: true, chordsOn: true, metOn: false, instrument: 'piano', melody: 70, bass: 70, melodyOn: true, bassOn: true, lineNotes: false, adv: false };
 let out = null, playing = null;   // out: context and volume nodes; playing: { at, from, src, list, next, voices, timer }
 
 function keep(x) {
@@ -256,12 +256,12 @@ function mixer() {
   $('recon').setAttribute('aria-pressed', has && mix.recOn); $('chon').setAttribute('aria-pressed', mix.chordsOn); $('recon').disabled = $('recvol').disabled = !has;
   $('norec').hidden = has || !chart.length;
   for (const b of $('insts').children) b.setAttribute('aria-pressed', b.dataset.v === mix.instrument);
-  const recorded = !!lines?.sound, notes = mix.asNotes || !recorded; $('lines').hidden = !lines; $('find').hidden = !has || !!lines || !!stemWorker; $('findb').disabled = finding || !heard;
+  const recorded = !!lines?.sound, notes = mix.lineNotes || !recorded; $('lines').hidden = !lines; $('find').hidden = !has || !!lines || !!stemWorker; $('findb').disabled = finding || !heard;
   for (const k of ['melody', 'bass']) { const none = !lines?.[k].length; $(k + 'on').disabled = $(k + 'vol').disabled = none; $(k + 'on').setAttribute('aria-pressed', !none && mix[k + 'On']); $(k + 'vol').value = mix[k]; }
   $('asrec').disabled = !recorded; $('asrec').setAttribute('aria-pressed', !notes); $('asnotes').setAttribute('aria-pressed', notes);
   cv.style.height = 150 + (lane('melody') ? HIGH : 0) + (lane('bass') ? LOW : 0) + 'px';
   if (!out) return; const level = (v, on) => on ? (v / 70) ** 2 : 0, t = out.ctx.currentTime;
-  out.rg.gain.setTargetAtTime(level(mix.rec, mix.recOn) * (rec?.gain || 0), t, .02); for (const k of ['melody', 'bass']) out[k].gain.setTargetAtTime(level(mix[k], mix[k + 'On']) * (notes ? .8 : .85), t, .02); out.cg.gain.setTargetAtTime(level(mix.chords, mix.chordsOn), t, .02); out.mg.gain.setTargetAtTime(level(mix.met, mix.metOn), t, .02);
+  out.rg.gain.setTargetAtTime(level(mix.rec, mix.recOn) * (rec?.gain || 0), t, .02); for (const k of ['melody', 'bass']) out[k].gain.setTargetAtTime(level(mix[k], mix.adv && mix[k + 'On']) * (notes ? .8 : .85 * (k === 'bass' ? lines.boost : 1)), t, .02); out.cg.gain.setTargetAtTime(level(mix.chords, mix.chordsOn), t, .02); out.mg.gain.setTargetAtTime(level(mix.met, mix.metOn), t, .02);
 }
 function segments() {   // neighbours with the same name are one chord
   const o = []; for (const s of chart) { const p = o.at(-1); if (p && p.label === name(s)) p.end = s.end * FRAME; else o.push({ t: s.start * FRAME, end: s.end * FRAME, label: name(s) }); }
@@ -280,11 +280,12 @@ async function start(from = +$('seek').value) {
 async function rechord() {   // after a start, a correction or a change of instrument: plan the chords again from here
   if (!playing) return; const p = playing, name = mix.instrument; let samples;
   try { samples = await sounds(name); } catch (e) { return fail('The instrument sounds could not be loaded: ' + e.message); }
+  const wanted = lines && (mix.lineNotes || !lines.sound); let low = null; if (wanted && lines.bass.length) try { low = await sounds('bass'); } catch (e) { return fail('The bass sound could not be loaded: ' + e.message); }
   if (playing !== p || name !== mix.instrument) return;
   p.voices.forEach(v => v.stop()); p.voices = []; const t = place();
-  p.samples = samples; p.name = name; p.list = strikes(segments(), name).filter(s => s.t + s.dur > t + .05).map(s => s.t < t ? { ...s, t, dur: s.t + s.dur - t } : s);
+  p.samples = samples; p.low = low; p.name = name; p.list = strikes(segments(), name).filter(s => s.t + s.dur > t + .05).map(s => s.t < t ? { ...s, t, dur: s.t + s.dur - t } : s);
   p.clicks = grid ? grid.beats.map((b, i) => [b, !grid.phase[i]]).filter(([b]) => b > t) : [];
-  p.notes = lines && (mix.asNotes || !lines.sound) ? ['melody', 'bass'].flatMap(k => lines[k].filter(n => n.end > t + .05).map(n => ({ k, midi: n.midi, t: Math.max(t, n.t), dur: n.end - Math.max(t, n.t) }))).sort((a, b) => a.t - b.t) : []; schedule();
+  p.notes = wanted && lines ? (low ? ['melody', 'bass'] : ['melody']).flatMap(k => lines[k].filter(n => n.end > t + .05).map(n => ({ k, midi: n.midi, t: Math.max(t, n.t), dur: n.end - Math.max(t, n.t) }))).sort((a, b) => a.t - b.t) : []; schedule();
 }
 function schedule() {   // hands the next half second to the audio clock, which keeps exact time
   const p = playing; if (!p) return; const t = place();
@@ -293,7 +294,7 @@ function schedule() {   // hands the next half second to the audio clock, which 
     p.voices.push({ end: s.t + s.dur + 1, stop: strike(out.ctx, out.cg, p.samples, p.name, s.label, when, s.dur) });
   }
   while (p.clicks.length && p.clicks[0][0] < t + .5) { const [b, one] = p.clicks.shift(); p.voices.push({ end: b + 1, stop: click(out.ctx, out.mg, Math.max(out.ctx.currentTime, p.at + b - p.from), one) }); }
-  while (p.notes.length && p.notes[0].t < t + .5) { const n = p.notes.shift(); p.voices.push({ end: n.t + n.dur + 1, stop: sound(out.ctx, out[n.k], p.samples, p.name, [n.midi], Math.max(out.ctx.currentTime, p.at + n.t - p.from), n.dur) }); }
+  while (p.notes.length && p.notes[0].t < t + .5) { const n = p.notes.shift(); p.voices.push({ end: n.t + n.dur + 1, stop: sound(out.ctx, out[n.k], n.k === 'bass' ? p.low : p.samples, n.k === 'bass' ? 'bass' : p.name, [n.midi], Math.max(out.ctx.currentTime, p.at + n.t - p.from), n.dur) }); }
   p.voices = p.voices.filter(v => v.end > t); if (t >= length()) { pause(); $('seek').value = 0; position(); }
 }
 function pause() {
@@ -328,7 +329,8 @@ $('findb').onclick = async () => {
     if (m.type === 'error') end(m.message);
     if (m.type === 'done' && end() && id === session && heard) {
       const audio = x => { const b = new AudioBuffer({ length: x.length, sampleRate: 44100 }); b.copyToChannel(x, 0); return b; };
-      lines = { melody: m.melody, bass: m.bassNotes, bassH: m.bassH, sound: { melody: audio(m.voice), bass: audio(m.bass) } }; heard.post = m.post; pause(); settleChart(false);
+      let e = 0; for (const v of m.bass) e += v * v; const boost = Math.max(1, Math.min(4, .08 / (Math.sqrt(e / m.bass.length) + 1e-6)));   // small speakers and microphones leave little bass
+      lines = { boost, melody: m.melody, bass: m.bassNotes, bassH: m.bassH, sound: { melody: audio(m.voice), bass: audio(m.bass) } }; heard.post = m.post; pause(); settleChart(false);
     }
   };
   try {
@@ -338,11 +340,12 @@ $('findb').onclick = async () => {
 };
 function dropLines() { stemWorker?.terminate(); stemWorker = null; lines = null; $('working').hidden = true; }
 $('findstop').onclick = () => { dropLines(); mixer(); };
+$('adv').ontoggle = () => { mix.adv = $('adv').open; mixer(); save(); requestAnimationFrame(draw); };   // closed: the lines are neither drawn nor heard
 function lineSounds() {   // the separated sound itself, on the same clock as the recording
-  const p = playing; if (!p) return; p.lines?.forEach(s => s.stop()); p.lines = []; if (!lines?.sound || mix.asNotes) return; const when = Math.max(p.at, out.ctx.currentTime + .03), from = p.from + when - p.at;
+  const p = playing; if (!p) return; p.lines?.forEach(s => s.stop()); p.lines = []; if (!lines?.sound || mix.lineNotes) return; const when = Math.max(p.at, out.ctx.currentTime + .03), from = p.from + when - p.at;
   for (const k of ['melody', 'bass']) if (from < lines.sound[k].duration) { const s = out.ctx.createBufferSource(); s.buffer = lines.sound[k]; s.connect(out[k]); s.start(when, from); p.lines.push(s); }
 }
-for (const [id, v] of [['asrec', false], ['asnotes', true]]) $(id).onclick = () => { mix.asNotes = v; mixer(); save(); lineSounds(); rechord(); };
+for (const [id, v] of [['asrec', false], ['asnotes', true]]) $(id).onclick = () => { mix.lineNotes = v; mixer(); save(); lineSounds(); rechord(); };
 // The note under each chord, where the bass clearly plays another chord note than the root. A chord corrected by hand is left as written.
 function basses() { for (const s of chart) if (s.label !== s.found || none(s.label)) delete s.bass; else if (lines?.bassH) { const n = inversion(lines.bassH, s.start, s.end, split(s.label)); if (n === null) delete s.bass; else s.bass = n; } }
 
@@ -404,6 +407,6 @@ $('clear').onclick = () => { pause(); dropLines(); session++; finding = false; r
 setInterval(() => { if (ms.length) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; $('speed').textContent = `Each step takes ${m.toFixed(0)} ms here (${m < 93 ? 'keeping up' : 'updates less often on this device'}).`; } }, 2000);
 $('csv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([table()], { type: 'text/csv' })); a.download = 'chords.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 try {
-  const o = JSON.parse(localStorage.getItem(KEY)); if (o) { $('stay').value = o.stay; if (o.net !== $('net').value) { $('net').value = o.net; $('net').onchange({ target: $('net') }); } micId = o.mic || ''; chart = o.chart || []; marks = o.marks || []; now = o.now || 0; Object.assign(mix, o.mix); grid = o.grid || null; lines = o.lines || null; if (chart.length) head = 0; key = o.key || null; $('clues').value = o.clues || 'on'; started = chart.length > 0; }
+  const o = JSON.parse(localStorage.getItem(KEY)); if (o) { $('stay').value = o.stay; if (o.net !== $('net').value) { $('net').value = o.net; $('net').onchange({ target: $('net') }); } micId = o.mic || ''; chart = o.chart || []; marks = o.marks || []; now = o.now || 0; Object.assign(mix, o.mix); $('adv').open = mix.adv; grid = o.grid || null; lines = o.lines || null; if (chart.length) head = 0; key = o.key || null; $('clues').value = o.clues || 'on'; started = chart.length > 0; }
 } catch { }
 facts(); buttons(); render(); $('seek').max = length(); listMics(); new ResizeObserver(draw).observe(cv);

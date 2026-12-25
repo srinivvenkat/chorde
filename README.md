@@ -7,7 +7,7 @@ Hears the chords in a song playing nearby and writes them down as it goes. It ru
 - Live chord from the microphone, a recording or a built-in demo
 - Chord chart that can be corrected, copied bar by bar or saved as CSV
 - Tempo, time signature, key and mode, with bar lines over the sound wave
-- Melody and bass line pulled out of the recording, shown as notes around the chords, each with its own switch and volume. They also refine the chords and show inverted ones such as C/E
+- Advanced, off by default: melody and bass line pulled out of the recording, shown as notes around the chords, each with its own switch and volume. They also refine the chords and show inverted ones such as C/E
 - Playback of the recording and the detected chords (piano, guitar or strings), each with its own volume, and a metronome
 
 ## Run it locally
