@@ -148,17 +148,43 @@ async function stop(note) {
   const r = running; if (!r) return; running = null; finding = true; $('finding').textContent = 'Finding the beat'; r.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); try { r.src.stop?.(); } catch { } r.lock?.release?.(); await r.ctx.close().catch(() => { });
   worker.postMessage({ type: 'stop' }); $('chord').className = 'idle'; $('chord').textContent = note || 'Stopped'; $('sub').textContent = 'Play it back, or tap any chord below to correct it'; $('meter').firstElementChild.style.width = 0; buttons();
 }
+// ---- microphone ----
+// Opening a Bluetooth microphone switches the headset or speaker to call quality, which ruins the music being played.
+// Android's browser picks it by default, so the device's own microphone is chosen instead, unless another is picked in the options.
+const WIRELESS = /bluetooth|buds|airpods|hands-?free|headset(?! earpiece)|headphone/i, OWN = /speakerphone|built-?in|internal|phone|microphone|array/i;
+let micId = '';
+const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };   // any of these also puts Android in call mode
+const mics = async () => { try { return (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.label); } catch { return []; } };
+function ownMic(list) {
+  const real = list.filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications'); if (!real.some(d => WIRELESS.test(d.label))) return null;
+  return real.find(d => /speakerphone|built-?in|internal/i.test(d.label)) || real.find(d => !WIRELESS.test(d.label) && OWN.test(d.label)) || real.find(d => !WIRELESS.test(d.label)) || null;
+}
+async function openMic() {
+  const get = id => navigator.mediaDevices.getUserMedia({ audio: id ? { ...RAW, deviceId: { exact: id } } : RAW }), choose = async () => { const list = await mics(); return list.some(d => d.deviceId === micId) ? micId : ownMic(list)?.deviceId || ''; };
+  const first = await choose(); let stream = await get(first).catch(e => { if (first && e.name !== 'NotAllowedError') return get(''); throw e; });
+  const better = first ? '' : await choose();   // names are only known once the microphone has been allowed
+  if (better && stream.getAudioTracks()[0].getSettings().deviceId !== better) { stream.getTracks().forEach(t => t.stop()); stream = await get(better).catch(() => get('')); }
+  listMics(stream.getAudioTracks()[0].label); return stream;
+}
+async function listMics(used) {
+  const list = await mics(); $('mic').replaceChildren(new Option('Automatic: avoids Bluetooth', ''), ...list.filter(d => d.deviceId !== 'default').map(d => new Option(d.label, d.deviceId))); $('mic').value = micId; if ($('mic').selectedIndex < 0) $('mic').value = '';
+  if (used) $('used').textContent = 'Last used: ' + used;
+}
+// Listening makes no sound, so no speaker is opened for it where the browser allows that.
+function quietContext() { try { return new AudioContext({ sinkId: { type: 'none' }, latencyHint: 'playback' }); } catch { return new AudioContext({ latencyHint: 'playback' }); } }
+$('mic').onchange = e => { micId = e.target.value; save(); };
+
 const fail = t => { $('msg').textContent = t; $('msg').hidden = false; $('msg').scrollIntoView({ block: 'center' }); };
 $('listen').onclick = async () => {
   if (running) return stop();
-  pause(); const ctx = new AudioContext();
+  pause(); let ctx;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NotAllowedError' });
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const stream = await openMic(); ctx = quietContext();
     await ctx.resume(); await begin(ctx, ctx.createMediaStreamSource(stream), { stream, kind: 'microphone' });
     stream.getAudioTracks()[0].onended = () => { stop('Microphone lost'); fail('Another app took the microphone, or it was disconnected. The chart up to that point is kept.'); };
   } catch (e) {
-    ctx.close(); fail(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this site in your browser settings (tap the icon beside the address), then tap Listen again. Open recording and Try demo work without it.' : e.name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Could not start listening: ' + e.message);
+    ctx?.close(); fail(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this site in your browser settings (tap the icon beside the address), then tap Listen again. Open recording and Try demo work without it.' : e.name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Could not start listening: ' + e.message);
   }
 };
 async function play(make, kind) {
@@ -184,7 +210,7 @@ $('demo').onclick = () => play(async ctx => {   // plucked strings: slow changes
 }, 'demo');
 $('missed').onclick = () => { marks.push(now); render(); };
 function buttons() {
-  facts(); $('listen').disabled = !ready; $('listen').textContent = running ? 'Stop' : ready ? 'Listen' : 'Loading'; $('missed').hidden = !running; $('openl').hidden = $('demo').hidden = !!running; $('demo').disabled = $('open').disabled = !ready; $('net').disabled = !!running;
+  facts(); $('listen').disabled = !ready; $('listen').textContent = running ? 'Stop' : ready ? 'Listen' : 'Loading'; $('missed').hidden = !running; $('openl').hidden = $('demo').hidden = !!running; $('demo').disabled = $('open').disabled = !ready; $('net').disabled = $('mic').disabled = !!running;
 }
 
 // ---- playback: the recording and the chart's chords, on one clock ----
@@ -310,7 +336,7 @@ $('clues').onchange = () => settleChart(false);
 // ---- options, saving, export ----
 $('stay').onchange = e => { worker.postMessage({ type: 'stay', stay: +e.target.value }); save(); };
 $('net').onchange = e => { ready = false; buttons(); worker.postMessage({ type: 'load', net: e.target.value }); save(); };
-function save() { try { localStorage.setItem(KEY, JSON.stringify({ stay: $('stay').value, net: $('net').value, chart, marks, now, mix, key, clues: $('clues').value, grid: grid && { ...grid, beats: grid.beats.map(b => +b.toFixed(3)), strong: grid.strong.map(b => +b.toFixed(2)) } })); } catch { } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ stay: $('stay').value, net: $('net').value, mic: micId, chart, marks, now, mix, key, clues: $('clues').value, grid: grid && { ...grid, beats: grid.beats.map(b => +b.toFixed(3)), strong: grid.strong.map(b => +b.toFixed(2)) } })); } catch { } }
 const table = () => ['start_ms,end_ms,state,detected_label,edited_label,bar', ...chart.map(s => [Math.round(s.start * FRAME * 1e3), Math.round(s.end * FRAME * 1e3), none(s.found) ? 'no_chord' : 'chord', s.found, s.label !== s.found ? s.label : '', grid ? barAt(s.start * FRAME + .15) : ''].join())].join('\n');
 async function copy(b, text) { const was = b.textContent; try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Copy blocked'; } setTimeout(() => b.textContent = was, 1500); }
 function barChart() {   // four bars to a line; % means the chord from the bar before goes on
@@ -322,12 +348,12 @@ function barChart() {   // four bars to a line; % means the chord from the bar b
 $('copy').onclick = e => copy(e.target, grid ? barChart() : chart.filter(s => !none(s.label)).map(s => `${clock(s.start * FRAME)}  ${s.label}`).join('\n'));
 $('report').onclick = e => {
   const mid = [...ms].sort((a, b) => a - b)[ms.length >> 1] || 0, near = m => [-16, -12, -8, -4, 0].map(k => log[m + k]).filter(Boolean).map(r => r.map(x => x.join(' ')).join(' / ')).join(' | ');
-  copy(e.target, `Chord finder report\nspeed ${$('stay').value}, types ${$('net').value}, ${mid.toFixed(0)} ms per step, ${navigator.userAgent}\n${$('facts').textContent || 'no tempo or key'}, clues ${$('clues').value}\n\nMissed marks (${marks.length}), best guesses in the 1.5 s before each:\n${marks.map(m => `${(m * FRAME).toFixed(1)} s: ${near(m)}`).join('\n') || 'none'}\n\n${table()}`);
+  copy(e.target, `Chord finder report\nspeed ${$('stay').value}, types ${$('net').value}, ${mid.toFixed(0)} ms per step, ${navigator.userAgent}\n${$('used').textContent}\n${$('facts').textContent || 'no tempo or key'}, clues ${$('clues').value}\n\nMissed marks (${marks.length}), best guesses in the 1.5 s before each:\n${marks.map(m => `${(m * FRAME).toFixed(1)} s: ${near(m)}`).join('\n') || 'none'}\n\n${table()}`);
 };
 $('clear').onclick = () => { pause(); session++; finding = false; rec = grid = key = heard = null; wave = []; head = null; $('chord').className = 'idle'; $('chord').textContent = 'Play a song nearby and tap Listen'; $('sub').textContent = ''; tail = []; chart = []; marks = []; sel = -1; $('edit').hidden = true; save(); render(); facts(); };
 setInterval(() => { if (ms.length) { const m = [...ms].sort((a, b) => a - b)[ms.length >> 1]; $('speed').textContent = `Each step takes ${m.toFixed(0)} ms here (${m < 93 ? 'keeping up' : 'updates less often on this device'}).`; } }, 2000);
 $('csv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([table()], { type: 'text/csv' })); a.download = 'chords.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 try {
-  const o = JSON.parse(localStorage.getItem(KEY)); if (o) { $('stay').value = o.stay; if (o.net !== $('net').value) { $('net').value = o.net; $('net').onchange({ target: $('net') }); } chart = o.chart || []; marks = o.marks || []; now = o.now || 0; Object.assign(mix, o.mix); grid = o.grid || null; key = o.key || null; $('clues').value = o.clues || 'on'; started = chart.length > 0; }
+  const o = JSON.parse(localStorage.getItem(KEY)); if (o) { $('stay').value = o.stay; if (o.net !== $('net').value) { $('net').value = o.net; $('net').onchange({ target: $('net') }); } micId = o.mic || ''; chart = o.chart || []; marks = o.marks || []; now = o.now || 0; Object.assign(mix, o.mix); grid = o.grid || null; key = o.key || null; $('clues').value = o.clues || 'on'; started = chart.length > 0; }
 } catch { }
-facts(); buttons(); render(); $('seek').max = length(); new ResizeObserver(draw).observe(cv);
+facts(); buttons(); render(); $('seek').max = length(); listMics(); new ResizeObserver(draw).observe(cv);
