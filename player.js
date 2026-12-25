@@ -20,8 +20,9 @@ export function strikes(segments, name) {
     return Array.from({ length: n }, (_, i) => ({ t: t + i * d, dur: d, label }));
   });
 }
-export function strike(ctx, out, samples, name, label, when, dur) {   // returns a function that silences it early
-  const h = HOW[name], nodes = voicing(label, name).map((note, i) => {
+export const strike = (ctx, out, samples, name, label, when, dur) => sound(ctx, out, samples, name, voicing(label, name), when, dur);
+export function sound(ctx, out, samples, name, notes, when, dur) {   // MIDI notes, together. Returns a function that silences them early
+  const h = HOW[name], nodes = notes.map((note, i) => {
     const s = samples.reduce((a, b) => Math.abs(b.midi - note) < Math.abs(a.midi - note) ? b : a), src = ctx.createBufferSource(), g = ctx.createGain();
     const t = when + i * h.strum, end = Math.max(when + dur, t + .05);
     src.buffer = s.buffer; src.playbackRate.value = 2 ** ((note - s.midi) / 12);

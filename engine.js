@@ -39,8 +39,8 @@ function kernels() {
 
 // ---- streaming resampler (windowed sinc) ----
 export class Resampler {
-  constructor(from) {
-    this.r = from / SR; this.pos = 0; this.half = Math.ceil(16 * Math.max(1, this.r)); this.buf = new Float32Array(this.half);
+  constructor(from, to = SR) {
+    this.r = from / to; this.pos = 0; this.half = Math.ceil(16 * Math.max(1, this.r)); this.buf = new Float32Array(this.half);
     const P = this.P = 256, cut = Math.min(1, 1 / this.r) * .94; this.tab = [];
     for (let p = 0; p <= P; p++) {
       const t = new Float32Array(2 * this.half); let s = 0;
@@ -131,6 +131,21 @@ export class Engine {
     const from = this.done; this.smooth(t);
     const top = [...this.alpha.keys()].sort((i, j) => this.alpha[j] - this.alpha[i]).slice(0, 3);
     return { t, live: top[0], conf: this.alpha[top[0]], top: top.map(c => [c, this.alpha[c]]), level: this.level[t], tone: this.tone[t], from, path: this.path.slice(from), done: this.done };
+  }
+  // A finished recording in one go: overlapping 10 s windows, averaged. Returns one row of probabilities per frame, all zero where it is silent.
+  async whole(x, sampleRate) {
+    const C = this.C, sum = [], weight = []; let next = 0;
+    const window = async (a, n) => {
+      const f = new Float32Array(WIN * BINS).fill(PAD), g = this.gain(a + n - 1); for (let i = 0; i < n; i++) for (let b = 0; b < BINS; b++) f[i * BINS + b] = Math.log(this.feat[a + i].mag[b] * g + 1e-6);
+      const p = await this.run(f); for (let i = 0; i < n; i++) { const w = Math.min(i + 1, WIN - i), s = sum[a + i] ||= new Float32Array(C); for (let c = 0; c < C; c++) s[c] += w * p[i * C + c]; weight[a + i] = (weight[a + i] || 0) + w; }
+    };
+    for (let i = 0; i < x.length + sampleRate / 10; i += 4096) {
+      const s = this.rs.push(i < x.length ? x.subarray(i, i + 4096) : new Float32Array(4096)); if (this.len + s.length > this.y.length) { const drop = this.y.length >> 1; this.y.copyWithin(0, drop, this.len); this.base += drop; this.len -= drop; }
+      this.y.set(s, this.len); this.len += s.length;
+      while (this.next * HOP + TAIL <= this.base + this.len) { this.analyse(this.next++); if (this.next >= next + WIN + OPEN) { await window(next, WIN); next += WIN / 4; } }
+    }
+    const T = this.next; if (T > WIN) await window(T - WIN, WIN); else await window(0, T);
+    const P = new Float32Array(T * C); for (let i = 0; i < T; i++) if (this.level[i] > 2e-4 && this.tone[i] > .3) for (let c = 0; c < C; c++) P[i * C + c] = sum[i][c] / weight[i]; return P;
   }
   none() { const r = new Float32Array(this.C); r[this.NONE] = 1; return r; }
   average(i) { const k = this.cnt[i]; return k ? this.sum[i].map(v => v / k) : this.prov[i]; }
