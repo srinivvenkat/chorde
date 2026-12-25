@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Live chord finder</title>
+<meta name="description" content="A live chord recogniser that listens through the microphone to a song or an instrument and names the chords as they are played. The current chord fills a coloured panel above a scrolling timeline, and a chord chart builds up below that can be corrected, copied and saved as CSV. Afterwards the recording and the chords can be played back together or apart, with separate volumes, a piano, guitar or strings sound and a metronome. Finds the tempo, time signature and key, and draws bar lines over the sound wave. Also works on a recording or a built-in demo. Similar to a chord detector or transcription app.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f3c34a">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffdf8,#17140f);--ink:light-dark(#1d1a16,#f4efe6);--soft:light-dark(#6a6259,#b3aa9d);--line:light-dark(#dcd5c9,#3b352c);--field:#f3c34a;--on:#1d1a16;--go:light-dark(#1d1a16,#f4efe6);--go-ink:light-dark(#fffdf8,#17140f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}body{background:var(--bg);color:var(--ink);font:16px/1.5 'Familjen Grotesk',system-ui,sans-serif;overflow-x:clip;padding-bottom:112px}
+#stage{background:var(--field);color:var(--on);transition:background .18s;padding:16px max(16px,4vw) 0;display:flex;flex-direction:column;min-height:min(62vh,560px)}
+#stage.rest{min-height:min(44vh,420px)}#stage.rest #line{cursor:grab}
+#stage header{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+h1{font-size:19px;margin:0;line-height:1.2}#clock{font-variant-numeric:tabular-nums}
+#now{flex:1;display:grid;place-content:center;text-align:center;padding:12px 0}
+#chord{font-weight:700;font-size:clamp(84px,27vw,210px);line-height:1;letter-spacing:-.03em;white-space:nowrap}
+#chord.long{font-size:clamp(56px,15vw,130px)}#chord.idle{font-size:clamp(34px,8vw,60px);white-space:normal;letter-spacing:-.01em;max-width:14ch;line-height:1.05}
+#chord.unsure{opacity:.45}
+#sub{font-size:18px;min-height:27px;margin-top:8px}
+#line{display:block;width:calc(100% + 2*max(16px,4vw));margin:0 calc(-1*max(16px,4vw));height:150px;touch-action:pan-y}
+#facts{font-weight:500;min-height:24px;white-space:pre-wrap}
+#meter{height:6px;margin:0 calc(-1*max(16px,4vw));background:rgb(0 0 0/.12)}#meter i{display:block;height:100%;width:0;background:var(--on)}
+main{padding:20px max(16px,4vw);max-width:1240px;margin:auto}
+h2{font-size:24px;line-height:1.15;margin:0}.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+button,select,.file{font:inherit;color:inherit;min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:transparent;padding:8px 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}.file:has(:disabled),button:disabled{opacity:.4;cursor:default}
+#chart{display:flex;flex-wrap:wrap;gap:6px}
+#chart button{border:0;color:#1d1a16;padding:6px 12px 7px;text-align:left;line-height:1.15;border-radius:8px}#chart b{display:block;font-size:22px}#chart small{font-size:13px;font-variant-numeric:tabular-nums}
+#chart .n{background:transparent!important;color:var(--soft);border:1.5px dashed var(--line)}#chart .ed b::after{content:' ✓';font-size:14px}#chart .on{outline:3px solid var(--ink);outline-offset:2px}
+#chart .miss{align-self:center;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--ink);color:var(--bg);font-size:13px}
+#empty{color:var(--soft);margin:0;max-width:60ch}
+#edit{scroll-margin:12px 0 100px;border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:0 0 16px}#edit p{margin:0 0 10px;font-weight:700}#edit .acts+.acts{margin-top:10px}#roots button{width:52px;padding:8px 0;text-align:center}
+[aria-pressed=true]{background:var(--ink)!important;color:var(--bg)!important}
+#player{border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:0 0 24px;display:grid;gap:8px 12px;grid-template-columns:112px minmax(0,1fr);align-items:center}
+#player>button{font-weight:500;padding:8px 4px}#play{background:var(--go);color:var(--go-ink);border-color:var(--go)}#track{display:flex;align-items:center;gap:10px}#time{flex:none;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--ink)}input[type=range]:disabled{opacity:.4}#insts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;grid-column:1/-1}#norec{grid-column:1/-1;margin:0}
+#music{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 16px;margin:0 0 28px}#music p{grid-column:1/-1;margin:0;color:var(--soft)}#music .acts{flex-wrap:nowrap;align-items:center}#music select{width:auto;flex:1}#music button{flex:none}#tempo{flex:1;text-align:center;font-weight:700;font-size:20px}
+#chart .play{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--ink)}
+@media(min-width:900px){#player{grid-template-columns:112px minmax(0,1fr) 112px minmax(0,1fr)}#track{grid-column:2/-1}}
+#opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:32px;border-top:1.5px solid var(--line);padding-top:20px}
+#opts label{display:grid;gap:6px;font-weight:500}#opts small,.note{color:var(--soft);font-weight:400;font-size:14px}select{width:100%;background:var(--bg)}
+#bar{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1.5px solid var(--line);padding:12px max(16px,4vw);z-index:2}
+#bar div{display:flex;gap:8px;max-width:1240px;margin:auto}#bar button,#bar .file{flex:1;min-height:52px;font-weight:500;padding:8px 6px;display:grid;place-content:center;text-align:center;line-height:1.15}
+#bar #listen{flex:1.6;background:var(--go);color:var(--go-ink);border-color:var(--go);font-weight:700;font-size:18px}
+#msg{margin:0 0 16px;padding:12px 14px;border-radius:10px;background:light-dark(#fbe3da,#4a251a)}
+[hidden]{display:none!important}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+@media(prefers-reduced-motion:reduce){#stage{transition:none}}
+</style></head><body>
+<section id="stage"><header><h1>Live chord finder</h1><span id="clock">Getting ready</span></header><div id="facts"></div>
+<div id="now" aria-live="off"><div id="chord" class="idle">Play a song nearby and tap Listen</div><div id="sub"></div></div>
+<canvas id="line" aria-hidden="true"></canvas><div id="meter" role="presentation"><i></i></div></section>
+<main>
+<p id="msg" role="alert" hidden></p>
+<section id="player" aria-label="Playback" hidden>
+<button id="play">Play</button><div id="track"><input type="range" id="seek" min="0" max="1" step="any" value="0" aria-label="Position"><span id="time">0:00</span></div>
+<button id="recon">Recording</button><input type="range" id="recvol" min="0" max="100" aria-label="Recording volume">
+<button id="chon">Chords</button><input type="range" id="chvol" min="0" max="100" aria-label="Chords volume">
+<button id="meton">Metronome</button><input type="range" id="metvol" min="0" max="100" aria-label="Metronome volume">
+<div id="insts" role="group" aria-label="Instrument for the chords"><button data-v="piano">Piano</button><button data-v="guitar">Guitar</button><button data-v="strings">Strings</button></div>
+<p class="note" id="norec" hidden>The recording is gone because the page was reloaded, so only the chords can play.</p></section>
+<section id="music" aria-label="Beat and key" hidden>
+<p id="finding" role="status" hidden></p><p id="nobeat" hidden>No steady beat was found, so there are no bars or metronome for this one.</p>
+<div class="acts"><button id="half" aria-label="Halve the tempo">÷2</button><output id="tempo"></output><button id="double" aria-label="Double the tempo">×2</button></div>
+<div class="acts"><select id="meter" aria-label="Time signature"><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="5">5/4</option><option value="6">6/8</option><option value="7">7/8</option></select><button id="shift">Move bar lines</button></div>
+<div class="acts"><select id="tonic" aria-label="Key"></select><select id="mode" aria-label="Mode"><option>major</option><option>minor</option><option>dorian</option><option>mixolydian</option><option>lydian</option><option>phrygian</option></select></div></section>
+<section id="edit" hidden><p id="editing"></p><div class="acts" id="roots"></div><div class="acts" id="quals"></div>
+<div class="acts"><button id="merge">Merge with previous</button><button id="revert">Undo correction</button><button id="close">Done</button></div></section>
+<div class="top"><h2>Chord chart</h2><div class="acts"><button id="copy" disabled>Copy chart</button><button id="csv" disabled>Save CSV</button><button id="report" disabled>Copy report</button><button id="clear" disabled>Clear</button></div></div>
+<p id="empty">Chords collect here as they are heard. Tap one to correct it. The chart settles about two seconds behind the music, and is more accurate than the live display.</p>
+<div id="chart"></div>
+<section id="opts">
+<label>Reaction speed<select id="stay"><option value=".5">Quick: catches short chords, may flicker</option><option value=".7" selected>Balanced</option><option value=".92">Steady: fewer false changes</option></select></label>
+<label>Chord types<select id="net"><option value="triads" selected>Major and minor</option><option value="extended">Sevenths, sus, dim and more (less reliable)</option></select></label>
+<label>Beat and key as clues<select id="clues"><option value="on" selected>On: chords prefer beats and the key</option><option value="off">Off: chords exactly as heard</option></select></label>
+<div><small>Sound is analysed on this device and never leaves it. The chart is saved in this browser. The recording (up to 10 minutes) is held in memory for playback, until you start again or close the page. <span id="speed"></span></small></div>
+</section>
+<p class="note">Chord model: BTC by Park et al. (ISMIR 2019), MIT licence. Beat model: Beat This! by Foscarin et al. (ISMIR 2024), MIT licence. Instrument sounds: FluidR3 by Frank Wen, <a href="https://creativecommons.org/licenses/by/3.0/us/" style="color:inherit">CC BY 3.0</a>, from midi-js-soundfonts.</p>
+</main>
+<nav id="bar"><div><button id="listen" disabled>Loading</button><button id="missed" hidden>Missed one</button><label class="file" id="openl"><span>Open recording</span><input type="file" id="open" accept="audio/*,video/*"></label><button id="demo" disabled>Try demo</button></div></nav>
+<script type="module" src="app.js"></script>
+</body></html>
