@@ -45,7 +45,7 @@ input[type=text]{font:inherit;color:inherit;background:var(--bg);min-height:44px
 #choose{margin:0 0 16px}
 #ask{border:0;border-radius:14px;padding:20px;width:min(92vw,420px);background:var(--bg);color:var(--ink)}#ask::backdrop{background:rgb(0 0 0/.5)}#ask .note{margin:4px 0 12px}
 #edit #tried{font-weight:400;margin:8px 0 0}#edit #tried:empty{display:none}#stretch{margin:4px 0 10px}#stretch summary{min-height:44px;padding:10px 0;font-weight:500;cursor:pointer}#edit #stretch p{margin:0;font-weight:400}
-#about{margin-top:24px;border-top:1.5px solid var(--line);padding-top:8px}#about summary{min-height:44px;padding:10px 0;font-weight:700;cursor:pointer}#about p{margin:4px 0}
+#about,#android{border-top:1.5px solid var(--line);padding-top:8px}#about{margin-top:24px}#android{margin-top:8px}#about summary,#android summary{min-height:44px;padding:10px 0;font-weight:700;cursor:pointer}#about p,#android p{margin:4px 0}#android ol{margin:4px 0;padding-left:24px}#android li{margin:4px 0}#android a{color:inherit;display:inline-block;padding:10px 0;font-weight:700}
 #undone{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
 #music{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px 16px;margin:0 0 28px}#music p{grid-column:1/-1;margin:0;color:var(--soft)}#music .acts{flex-wrap:nowrap;align-items:center}#music select{width:auto;flex:1}#music button{flex:none}#tempo{flex:1;text-align:center;font-weight:700;font-size:20px}
 #chart .play{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--ink)}
@@ -104,6 +104,12 @@ input[type=text]{font:inherit;color:inherit;background:var(--bg);min-height:44px
 <details id="about"><summary>About</summary>
 <p><b>Chorde</b></p><p>Made by Srini Venkatramanan.</p>
 <p class="note">Chord model: BTC by Park et al. (ISMIR 2019), MIT licence. Beat model: Beat This! by Foscarin et al. (ISMIR 2024), MIT licence. Models run on ONNX Runtime by Microsoft, MIT licence. Instrument sounds: FluidR3 by Frank Wen, <a href="https://creativecommons.org/licenses/by/3.0/us/" style="color:inherit">CC BY 3.0</a>, from midi-js-soundfonts. Typeface: Familjen Grotesk, SIL Open Font License 1.1.</p></details>
+<details id="android"><summary>Android app</summary>
+<p>The app can listen to another app on your phone, such as YouTube, without the microphone.</p>
+<ol><li>Start the song in the other app.</li><li>In Chorde, tap <b>Listen to app</b>. Android asks what to share, as it does for screen recording. Choose that app, or the whole screen. Chorde uses only the sound, never the picture.</li><li>Watch the chords in Chorde while the song plays, and tap <b>Stop</b> at the end.</li></ol>
+<p>Some apps, such as Spotify, do not let other apps hear them.</p>
+<p><a href="download/chorde-0.5.1.apk" download>Download version 0.5.1</a> (18 MB, for Android 10 or later)</p>
+<p class="note">Open the downloaded file to install it. Android asks you to allow installs from your browser first. The app does not update itself. It has no internet permission, so the sound stays on your phone.</p></details>
 </main>
 <nav id="bar"><div><button id="play" hidden>Play</button><button id="editb" hidden>Edit</button><button id="again" hidden>New recording</button><button id="tab" hidden>Listen to a tab</button><button id="listen" disabled>Loading</button><label class="file" id="openl"><span>Open file</span><input type="file" id="open" multiple></label><button id="demo" disabled>Try demo</button><button id="back" hidden>Back</button></div></nav>
 <script type="module" src="app.js"></script>

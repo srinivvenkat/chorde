@@ -12,6 +12,10 @@ Hears the chords in a song playing nearby and writes them down as it goes. It ru
 - Songs saved as `name.crda` (the recording as it was heard, as Ogg Opus) and `name.crd` (JSON: chords, beats, key, edits and what the engine heard), to go on later
 - Editing a recording: trim the ends, split it into sections at bar lines, slide or remove them. Gaps stay silent while the beat runs on
 
+## Android app
+
+[Version 0.5.1](download/chorde-0.5.1.apk) (18 MB, Android 10 or later) can also listen to another app on the phone, such as YouTube, with no microphone involved. Android asks for permission each time, using its screen recording prompt; only the sound is used, never the picture. Some apps, such as Spotify, do not allow it. The app has no internet permission.
+
 ## Run it locally
 
 No build step. Serve the folder and open it on `localhost`, for example `python3 -m http.server`. The microphone needs `localhost` or https.
@@ -26,6 +30,7 @@ No build step. Serve the folder and open it on `localhost`, for example `python3
 | `opus.js` | Compressing a recording into an Ogg Opus file |
 | `chords.js`, `player.js` | Chord notes and voicings, sampled playback |
 | `models/`, `sounds/`, `fonts/`, `vendor/` | Models, instrument samples, typeface, ONNX Runtime |
+| `download/` | The Android app, ready to install |
 | `tools/` | Scripts that converted the models to ONNX |
 
 ## Credits
