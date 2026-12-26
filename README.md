@@ -32,6 +32,10 @@ No build step. Serve the folder and open it on `localhost`, for example `python3
 | `models/`, `sounds/`, `fonts/`, `vendor/` | Models, instrument samples, typeface, ONNX Runtime |
 | `tools/` | Scripts that converted the models to ONNX |
 
+## License
+
+Chorde's own code and artwork are under the [MIT License](LICENSE). The parts listed under Credits belong to their authors and keep their own licenses, with the notices in `models/`, `sounds/`, `fonts/` and `vendor/`. The MIT License here does not replace them, and does not cover the Android app, whose source is not in this repository.
+
 ## Credits
 
 - Chord model: [BTC](https://github.com/jayg996/BTC-ISMIR19) (Park et al., ISMIR 2019), MIT. Converted to ONNX from [these weights](https://huggingface.co/puar-playground/btc-chord), half precision.
