@@ -144,7 +144,7 @@ export class Engine {
       this.y.set(s, this.len); this.len += s.length;
       while (this.next * HOP + TAIL <= this.base + this.len) { this.analyse(this.next++); if (this.next >= next + WIN + OPEN) { await window(next, WIN); next += WIN / 4; } }
     }
-    const T = this.next; if (T > WIN) await window(T - WIN, WIN); else await window(0, T);
+    const T = this.next; if (T > WIN) { if (!next) await window(0, WIN); await window(T - WIN, WIN); } else await window(0, T);
     const P = new Float32Array(T * C); for (let i = 0; i < T; i++) if (this.level[i] > 2e-4 && this.tone[i] > .3) for (let c = 0; c < C; c++) P[i * C + c] = sum[i][c] / weight[i]; return P;
   }
   none() { const r = new Float32Array(this.C); r[this.NONE] = 1; return r; }

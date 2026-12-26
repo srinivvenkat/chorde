@@ -40,5 +40,14 @@ onmessage = async ({ data: m }) => {
     if (m.type === 'audio') { queue.push(m.x); pump(); }
     if (m.type === 'stay' && engine) engine.stay = m.stay;
     if (m.type === 'stop') { while (busy || queue.length) await new Promise(r => setTimeout(r, 20)); const P = engine?.posteriors(); postMessage({ type: 'stopped', post: P }, P ? [P.buffer] : []); }
+    if (m.type === 'again') {   // the same sound a few semitones higher or lower, by calling its sample rate something else; the answers are moved back
+      const s = await session(m.net), heard = [];
+      for (const k of m.shifts) {
+        const e = new Engine({ sampleRate: m.rate * 2 ** (k / 12), net: m.net, run: async x => (await s.run({ x: new ort.Tensor('float32', x, [1, 108, 144]) })).p.data }), p = await e.whole(m.x, m.rate * 2 ** (k / 12)), C = e.C, Q = C === 25 ? 2 : 14, post = new Float32Array(p.length);
+        for (let i = 0; i < p.length; i += C) for (let c = 0; c < C; c++) post[i + c] = p[i + (c < 12 * Q ? (c + (k + 12) * Q) % (12 * Q) : c)];
+        heard.push({ k, post });
+      }
+      postMessage({ type: 'again', heard }, heard.map(h => h.post.buffer));
+    }
   } catch (e) { busy = false; postMessage({ type: 'error', message: String(e?.message || e) }); }
 };

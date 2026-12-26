@@ -141,6 +141,7 @@ export function chordWeights(post, labels) {   // labels: [root 0-11 or -1, qual
   const C = labels.length, w = new Float64Array(24); for (let i = 0; i < post.length; i += C) for (let c = 0; c < C; c++) if (labels[c][0] >= 0) w[labels[c][0] * 2 + (MINOR.test(labels[c][1]) ? 1 : 0)] += post[i + c] ** 2 * FRAME;
   return w;
 }
+export const keyFit = ([r, q], key) => FIT[key.minor ? 'minor' : 'major'][(r - key.tonic + 12) % 12][MINOR.test(q) ? 1 : 0];
 // Best chord for every frame, given where the beats fall and which chords the key contains.
 export function rechart(post, labels, g, key, { on = -3, half = -4.5, off = -6, first = 1.5, fit = .5 } = {}) {
   const C = labels.length, T = post.length / C, cost = new Float64Array(T).fill(g ? off : -3.4), bonus = new Float64Array(C);
@@ -148,7 +149,7 @@ export function rechart(post, labels, g, key, { on = -3, half = -4.5, off = -6, 
     const put = (t, v) => { const c = t / FRAME; for (let k = Math.floor(c - .5); k <= Math.ceil(c + .5); k++) if (k >= 0 && k < T && Math.abs(k - c) <= 1) cost[k] = Math.max(cost[k], v); };
     put(b, on + (g.phase[i] ? 0 : first)); if (i) put((b + g.beats[i - 1]) / 2, half);
   });
-  if (key) labels.forEach(([r, q], c) => { bonus[c] = r < 0 ? 0 : fit * FIT[key.minor ? 'minor' : 'major'][(r - key.tonic + 12) % 12][MINOR.test(q) ? 1 : 0]; });
+  if (key) labels.forEach((l, c) => { bonus[c] = l[0] < 0 ? 0 : fit * keyFit(l, key); });
   let d = new Float64Array(C); const back = [];
   for (let i = 0; i < T; i++) {
     let j = 0; for (let c = 1; c < C; c++) if (d[c] > d[j]) j = c; const n = new Float64Array(C), b = new Uint8Array(C);
