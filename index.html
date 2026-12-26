@@ -54,7 +54,7 @@ input[type=text]{font:inherit;color:inherit;background:var(--bg);min-height:44px
 #opts label{display:grid;gap:6px;font-weight:500}#opts small,.note{color:var(--soft);font-weight:400;font-size:14px}select{width:100%;background:var(--bg)}
 #bar{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1.5px solid var(--line);padding:12px max(16px,4vw);z-index:2}
 #bar div{display:flex;gap:8px;max-width:1240px;margin:auto}#bar button,#bar .file{flex:1;min-height:52px;font-weight:500;padding:8px 6px;display:grid;place-content:center;text-align:center;line-height:1.15}
-#bar #listen,#bar #play{flex:1.6;background:var(--go);color:var(--go-ink);border-color:var(--go);font-weight:700;font-size:18px}
+#bar #listen,#bar #tab,#bar #play{flex:1.6;background:var(--go);color:var(--go-ink);border-color:var(--go);font-weight:700;font-size:18px}#bar #tab:not([hidden])+#listen{flex:1.2 0 auto;background:transparent;color:inherit;border-color:var(--line);font-weight:500;font-size:16px}
 #msg{margin:0 0 16px;padding:12px 14px;border-radius:10px;background:light-dark(#fbe3da,#4a251a)}
 [hidden]{display:none!important}input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 @media(prefers-reduced-motion:reduce){#stage{transition:none}}
@@ -105,6 +105,6 @@ input[type=text]{font:inherit;color:inherit;background:var(--bg);min-height:44px
 <p><b>Chorde</b></p><p>Made by Srini Venkatramanan.</p>
 <p class="note">Chord model: BTC by Park et al. (ISMIR 2019), MIT licence. Beat model: Beat This! by Foscarin et al. (ISMIR 2024), MIT licence. Models run on ONNX Runtime by Microsoft, MIT licence. Instrument sounds: FluidR3 by Frank Wen, <a href="https://creativecommons.org/licenses/by/3.0/us/" style="color:inherit">CC BY 3.0</a>, from midi-js-soundfonts. Typeface: Familjen Grotesk, SIL Open Font License 1.1.</p></details>
 </main>
-<nav id="bar"><div><button id="play" hidden>Play</button><button id="editb" hidden>Edit</button><button id="again" hidden>New recording</button><button id="listen" disabled>Loading</button><label class="file" id="openl"><span>Open file</span><input type="file" id="open" multiple></label><button id="demo" disabled>Try demo</button><button id="back" hidden>Back</button></div></nav>
+<nav id="bar"><div><button id="play" hidden>Play</button><button id="editb" hidden>Edit</button><button id="again" hidden>New recording</button><button id="tab" hidden>Listen to a tab</button><button id="listen" disabled>Loading</button><label class="file" id="openl"><span>Open file</span><input type="file" id="open" multiple></label><button id="demo" disabled>Try demo</button><button id="back" hidden>Back</button></div></nav>
 <script type="module" src="app.js"></script>
 </body></html>

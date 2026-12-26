@@ -13,7 +13,8 @@ let heard = null;               // the engine's raw result, for settling the cha
 let wave = [];                  // loudness peaks, 512 samples each
 let session = 0, finding = false, version = 0;
 let source = '';                // where the last sound came from
-const INVITE = 'Play a song nearby and tap Listen';
+const TABS = 'CaptureController' in window && !!navigator.mediaDevices?.getDisplayMedia && !navigator.userAgentData?.mobile;   // a tab's sound can be shared
+const INVITE = TABS ? 'Play a song in another tab, or nearby' : 'Play a song nearby and tap Listen';
 let saved = null;               // the files this song is in: { name, sig }, sig being what they hold
 let head = null;                // playback position in frames, or null while live
 
@@ -64,7 +65,7 @@ function show(l, conf) {
   const c = $('chord'), quiet = info.level < 6e-4, unclear = l === '?' || (!none(l) && conf < .4);
   const text = none(l) || unclear ? (quiet ? 'Quiet' : unclear ? 'Unclear' : 'No chord') : l, [r, q] = split(l);
   c.textContent = text; c.className = (none(l) || unclear) ? 'idle' : (l.length > 4 ? 'long' : ''); c.classList.toggle('unsure', !none(l) && conf < .6);
-  $('sub').textContent = none(l) || unclear ? (quiet ? 'Move the phone closer to the speaker' : '') : (NOTES[q] || []).map(i => ROOTS[(r + i) % 12]).join('  ');
+  $('sub').textContent = none(l) || unclear ? (quiet ? running?.kind === 'tab' ? 'Play the song in the tab you shared' : 'Move the phone closer to the speaker' : '') : (NOTES[q] || []).map(i => ROOTS[(r + i) % 12]).join('  ');
   if (!unclear) $('stage').style.setProperty('--field', colour(l)); $('clock').textContent = clock((head ?? now) * FRAME);
 }
 const cv = $('line'), g = cv.getContext('2d'); let edgeOf = null;
@@ -230,21 +231,31 @@ async function listMics(used) {
 }
 // Listening makes no sound, so no speaker is opened for it where the browser allows that.
 function quietContext() { try { return new AudioContext({ sinkId: { type: 'none' }, latencyHint: 'playback' }); } catch { return new AudioContext({ latencyHint: 'playback' }); } }
-$('mic').onchange = e => { micId = e.target.value; save(); };
+$('chord').textContent = INVITE; $('mic').onchange = e => { micId = e.target.value; save(); };
 
 const fail = t => { $('msg').textContent = t; $('msg').hidden = false; $('msg').scrollIntoView({ block: 'center' }); };
-$('listen').onclick = async () => {
-  if (running) return stop();
+async function listen(open, kind, ended, why) {
   pause(); let ctx;
   try {
-    if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: 'NotAllowedError' });
-    const stream = await openMic(); ctx = quietContext();
-    await ctx.resume(); await begin(ctx, ctx.createMediaStreamSource(stream), { stream, kind: 'microphone' });
-    stream.getAudioTracks()[0].onended = () => { stop('Microphone lost'); fail('Another app took the microphone, or it was disconnected. The chart up to that point is kept.'); };
-  } catch (e) {
-    ctx?.close(); fail(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this site in your browser settings (tap the icon beside the address), then tap Listen again. Open file works without it.' : e.name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Could not start listening: ' + e.message);
-  }
-};
+    const stream = await open(); ctx = quietContext();
+    await ctx.resume(); await begin(ctx, ctx.createMediaStreamSource(stream), { stream, kind });
+    stream.getAudioTracks()[0].onended = ended;
+  } catch (e) { ctx?.close(); const t = why(e); if (t) fail(t); }
+}
+$('listen').onclick = () => running ? stop() : listen(openMic, 'microphone',
+  () => { stop('Microphone lost'); fail('Another app took the microphone, or it was disconnected. The chart up to that point is kept.'); },
+  e => e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this site in your browser settings (tap the icon beside the address), then try again. Open file works without it.' : e.name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Could not start listening: ' + e.message);
+
+// ---- another tab's sound (Chrome, Edge and Opera on computers) ----
+// The browser only shares a tab's sound together with its picture. The picture is dropped at once.
+async function openTab() {
+  const controller = new CaptureController(); controller.setFocusBehavior('focus-capturing-application');   // stay here, where the chords are
+  const stream = await navigator.mediaDevices.getDisplayMedia({ controller, video: { displaySurface: 'browser', width: 16, height: 16, frameRate: 1 }, audio: RAW, selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude', systemAudio: 'exclude' });
+  if (!stream.getAudioTracks().length) { stream.getTracks().forEach(t => t.stop()); throw Object.assign(new Error(), { name: 'NoSound' }); }
+  for (const t of stream.getVideoTracks()) { t.stop(); stream.removeTrack(t); } return stream;
+}
+$('tab').onclick = () => listen(openTab, 'tab', () => stop(),
+  e => e.name === 'NotAllowedError' ? '' : e.name === 'NoSound' ? 'No sound was shared. Choose a browser tab, and leave the switch for its sound on.' : 'Could not listen to the tab: ' + e.message);
 async function play(make, kind) {
   await stop(); const ctx = new AudioContext(); await ctx.resume();
   try {
@@ -273,7 +284,7 @@ $('demo').onclick = () => play(async ctx => {   // plucked strings: slow changes
 }, 'demo');
 $('again').onclick = () => { pause(); guard(() => { fresh = true; bar(); }); }; $('back').onclick = () => { fresh = false; bar(); };
 function buttons() {
-  $('listen').disabled = !ready; $('listen').textContent = running ? 'Stop' : ready ? 'Listen' : 'Loading';
+  $('listen').disabled = !ready; $('listen').textContent = running ? 'Stop' : ready ? TABS ? 'Microphone' : 'Listen' : 'Loading';
   $('demo').disabled = $('open').disabled = !ready; $('net').disabled = $('mic').disabled = !!running; facts();
 }
 // With a song on screen, the bar is for playing it. The listening buttons would replace it, so they wait behind New recording.
@@ -281,7 +292,7 @@ let fresh = false;
 function bar() {
   const has = chart.length > 0 && !running, choose = !running && (!has || fresh), show = (id, on) => { $(id).hidden = !on; }; $('bar').hidden = !!ed; keepRow(); $('songname').textContent = saved && has ? saved.name : 'Live chord finder';
   for (const id of ['play', 'editb', 'again']) show(id, has && !fresh); show('listen', running || choose); show('openl', choose);
-  show('demo', choose && !has); show('back', has && fresh); $('editb').disabled = !rec?.buffer || finding;
+  show('tab', choose && TABS && ready); show('demo', choose && !has); show('back', has && fresh); $('editb').disabled = !rec?.buffer || finding;
 }
 function newSong() { fresh = false; alone = null; $('choose').hidden = true; ed = parts = saved = null; keepEdits(); $('again2').disabled = false; $('editor').hidden = true; }
 

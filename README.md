@@ -4,7 +4,7 @@ Hears the chords in a song playing nearby and writes them down as it goes. It ru
 
 **Open it: https://srinivvenkat.github.io/chorde/**
 
-- Live chord from the microphone, a recording or a built-in demo
+- Live chord from the microphone, another browser tab (Chrome, Edge or Opera on a computer), a recording or a built-in demo
 - Chord chart that can be corrected, or copied bar by bar
 - Tempo, time signature, key and mode, with bar lines over the sound wave
 - Playback of the recording and the detected chords (on a piano), each with its own volume, and a metronome
