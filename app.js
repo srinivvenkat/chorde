@@ -1,4 +1,5 @@
-import { ROOTS, NOTES, split, none } from './chords.js';
+import { ROOTS, NOTES, split, none, plain, bassOf } from './chords.js';
+import { LOW, basses } from './bass.js';
 import { loadPiano, strike, strikes, click } from './player.js';
 import { pack, unpack } from './opus.js';
 import { keys, chordWeights, rechart, regrid, keyFit } from './beats.js';
@@ -9,7 +10,7 @@ const QUICK = ['', 'm', '7', 'maj7', 'm7', 'sus2', 'sus4', 'dim', 'aug'];
 let labels = [], chart = [], tail = [], info = {}, now = 0, sel = -1, running = null, ready = false, started = false;
 let rec = null;                 // what was heard, kept in memory only: { rate, parts, n } then { buffer, gain, spans }: spans are the stretches in use, in seconds
 let grid = null, key = null;     // beats and bars; the home note and mode
-let heard = null;               // the engine's raw result, for settling the chart again: { post, C, plain }
+let heard = null;               // the engine's raw result, for settling the chart again: { post, C, low, plain }
 let wave = [];                  // loudness peaks, 512 samples each
 let session = 0, finding = false, version = 0;
 let source = '';                // where the last sound came from
@@ -34,7 +35,7 @@ worker.onmessage = ({ data: m }) => {
   if (m.type === 'loaded') { beatWorker.postMessage({ type: 'load' }); ready = true; buttons(); if (!running) $('clock').textContent = 'Ready'; }
   if (m.type === 'started') { labels = m.labels; waiting?.(); waiting = null; }
   if (m.type === 'update') update(m);
-  if (m.type === 'stopped' && !running) { settle(); finishRecording(); findBeat(m.post); }
+  if (m.type === 'stopped' && !running) { settle(); finishRecording(); findBeat(m.post, m.low); }
   if (m.type === 'again') asked?.yes?.(m.heard);
   if (m.type === 'error') { if (asked?.no) asked.no(new Error(m.message)); else fail('The chord engine stopped: ' + m.message); }
 };
@@ -116,11 +117,12 @@ function pick(i, same) {   // same: keep the stretch that was marked
   if (ed) i = -1;   // chords are corrected outside the editor
   if (!same) { part = chart[i] ? { a: chart[i].start, b: chart[i].end } : null; $('tried').textContent = ''; }
   sel = i; const s = chart[i]; $('edit').hidden = !s; if (!s) return render();
-  const [r, q] = split(s.label); $('editing').textContent = `${none(s.label) ? 'No chord' : s.label} at ${clock(s.start * FRAME)}, ${((s.end - s.start) * FRAME).toFixed(1)} s long`;
+  const [r, q] = split(s.label), n = bassOf(s.label); $('editing').textContent = `${none(s.label) ? 'No chord' : s.label} at ${clock(s.start * FRAME)}, ${((s.end - s.start) * FRAME).toFixed(1)} s long`;
   const btn = (t, on, f) => { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', on); b.onclick = f; return b; };
   const set = l => { if (part.a === s.start && part.b === s.end) { keepEdits(); s.label = l; save(); pick(i, true); rechord(); } else paint([{ start: part.a, end: part.b, label: l }]); };
   $('roots').replaceChildren(...ROOTS.map((n, k) => btn(n, k === r, () => set(n + (r < 0 ? '' : q)))), btn('–', r < 0, () => set('N')));
-  $('quals').replaceChildren(...QUICK.map(k => { const b = btn(k || 'major', r >= 0 && k === q, () => set(ROOTS[r] + k)); b.disabled = r < 0; return b; }));
+  $('quals').replaceChildren(...QUICK.map(k => { const b = btn(k || 'major', r >= 0 && k === q, () => set(ROOTS[r] + k + (n < 0 ? '' : '/' + ROOTS[n]))); b.disabled = r < 0; return b; }));
+  $('basses').replaceChildren(...(r < 0 ? [] : ROOTS.map((b, k) => btn('/' + b, k === (n < 0 ? r : n), () => set(ROOTS[r] + q + (k === r ? '' : '/' + b))))));
   $('merge').disabled = !i; $('revert').disabled = s.label === s.found; stretch(); render();
   $('edit').scrollIntoView({ block: 'nearest' });
 }
@@ -165,7 +167,7 @@ $('again2').onclick = async () => {
     for (const { post, k: up } of more) { const t = Math.min(post.length / C - 1, Math.max(0, Math.round(((T0 + i) - from / FRAME) / 2 ** (up / 12)))); for (let k = 0; k < C; k++) v[k] += Math.log(post[t * C + k] + 1e-3); }
     const top = Math.max(...v); for (let k = 0; k < C; k++) z += v[k] = Math.exp((v[k] - top) / (more.length + 1)); for (let k = 0; k < C; k++) E[i * C + k] = v[k] / z;
   }
-  const under = chart.filter(s => s.end > a + .5 && s.start < b - .5), wrong = s => new Set([s.label, s.found, ...(s.no || []), '?']), one = under.length === 1; let list;
+  const under = chart.filter(s => s.end > a + .5 && s.start < b - .5), wrong = s => new Set([plain(s.label), plain(s.found), ...(s.no || []), '?']), one = under.length === 1; let list;
   if (one) {   // one chord was wrong: the best other one for all of it
     const no = wrong(under[0]), score = labels.map((l, k) => { if (no.has(l)) return -1e9; let s = 0; for (let i = n > 4 ? 1 : 0; i < (n > 4 ? n - 1 : n); i++) s += Math.log(E[i * C + k] + 1e-4); return s / n + (key && L[k][0] >= 0 ? .3 * keyFit(L[k], key) : 0); });
     const best = score.indexOf(Math.max(...score)); if (score[best] < -1e8 || no.size > 9) { $('tried').textContent = 'Nothing else fits well. Pick the chord above.'; return stretch(); }
@@ -177,6 +179,7 @@ $('again2').onclick = async () => {
     if (grid) for (let i = 1; i < list.length; i++) { const t = list[i].start, near = grid.beats.reduce((p, q) => Math.abs(q / FRAME - t) < Math.abs(p / FRAME - t) ? q : p) / FRAME; if (Math.abs(near - t) < 1.1 && near > list[i - 1].start && near < list[i].end) list[i].start = list[i - 1].end = near; }
     for (const p of list) p.no = [...new Set(under.filter(s => s.end > p.start + 1 && s.start < p.end - 1).flatMap(s => [...wrong(s)]))];
   }
+  list = list.flatMap(spelled);
   const say = l => l.map(s => none(s.label) ? 'no chord' : s.label).join(', '); paint(list, `Now ${say(list)}. It was ${say(under)}.`);
 };
 
@@ -408,7 +411,7 @@ function arrange(list) {   // rebuilds the song from stretches of itself, [from,
   const N = Math.ceil(L / FRAME), from = Array.from({ length: N }, (_, i) => { const t = source(i * FRAME); return t < 0 ? -1 : Math.round(t / FRAME); });
   const inner = from.map((k, i) => { if (k < 0) return k; const t = k * FRAME, p = list.find((p, j) => typeof p !== 'number' && i * FRAME >= at[j] - 1e-6 && i * FRAME < at[j] + p[1] - p[0]); return p && p[1] - p[0] > .4 ? Math.round(Math.max(p[0] && p[0] + .1, Math.min(p[1] - .1, t)) / FRAME) : k; });   // what was heard right at a cut still belongs to the chord beyond it
   const rows = (x, w, silent, from) => { const o = new x.constructor(N * w), last = x.length / w - 1; from.forEach((k, i) => { if (k >= 0) { k = Math.min(k, last); o.set(x.subarray(k * w, (k + 1) * w), i * w); } else if (silent >= 0) o[i * w + silent] = 1; }); return o; };
-  chart = pieces(chart); if (heard) heard = { ...heard, post: rows(heard.post, heard.C, heard.C - 1, inner), plain: pieces(heard.plain) };   // the last label is no chord
+  chart = pieces(chart); if (heard) heard = { ...heard, post: rows(heard.post, heard.C, heard.C - 1, inner), low: heard.low && rows(heard.low, LOW, -1, inner), plain: pieces(heard.plain) };   // the last label is no chord
   now = N - 1;
   if (wave.rate) { const per = wave.rate, w = Array.from({ length: Math.round(L * per) }, (_, i) => { const t = source(i / per); return t < 0 ? 0 : wave[Math.round(t * per)] || 0; }); wave = Object.assign(w, { rate: per, top: wave.top }); }
   if (grid) {
@@ -536,8 +539,8 @@ function facts() {
   for (const id of ['half', 'double', 'signature', 'shift']) $(id).disabled = !grid; if (grid) $('signature').value = grid.meter; if (key) { $('tonic').value = key.tonic; $('mode').value = key.mode; }
   mixer();
 }
-function findBeat(post) {
-  const C = labels.length, id = session; heard = post?.length ? { post, C, plain: chart.map(s => ({ ...s })) } : null; key = guessKey(); finding = !!heard; $('finding').textContent = 'Finding the beat'; facts();
+function findBeat(post, low) {
+  const C = labels.length, id = session; heard = post?.length ? { post, C, low, plain: chart.map(s => ({ ...s })) } : null; key = guessKey(); finding = !!heard; $('finding').textContent = 'Finding the beat'; facts();
   if (heard) beatWorker.postMessage({ type: 'finish', id, post, C });
 }
 // Draw up the chart again from what the engine heard, with beat and key as clues. Corrections made by hand stay.
@@ -546,10 +549,16 @@ function settleChart(newKey = true) {
     const L = labels.map(split), fixed = chart.filter(s => s.label !== s.found); let next = heard.plain.map(s => ({ ...s, label: s.found }));
     if (newKey) { const e = heard.plain.map(s => split(s.found)).filter(r => r[0] >= 0).map(([r, q]) => r * 2 + (/^(m(?!aj)|dim)/.test(q) ? 1 : 0)); key = keys(chordWeights(heard.post, L), [e[0], e.at(-1)])[0] || null; }
     if ($('clues').value === 'on') { next = []; rechart(heard.post, L, grid, key).forEach((c, t) => add(next, t, labels[c])); if (grid) snap(next); }
+    next = next.flatMap(spelled);
     for (const f of fixed) next = next.flatMap(s => { let a = Math.max(s.start, f.start), b = Math.min(s.end, f.end); if (b > a) { if (a - s.start < 2) a = s.start; if (s.end - b < 2) b = s.end; } return b <= a ? [s] : [{ ...s, end: a }, { start: a, end: b, found: s.found, label: f.label, no: f.no }, { ...s, start: b }].filter(p => p.end - p.start > .01); });
     chart = []; for (const s of next) { const p = chart.at(-1); if (p && p.label === s.label && p.end === s.start) p.end = s.end; else chart.push(s); }
   }
   version++; pick(-1); save(); facts(); position(); rechord();
+}
+// The chord with the bass note heard under it, C/E, where that is clear. A held chord is split where its bass moves.
+function spelled(s) {
+  if (!heard?.low || $('slashes').value !== 'on') return [s];
+  return basses(heard.low, s.start, s.end, s.label, grid ? grid.beats.map(b => b / FRAME) : []).map(({ start, end, bass }) => { const label = bass < 0 ? s.label : `${s.label}/${ROOTS[bass]}`; return { ...s, start, end, found: label, label }; });
 }
 function snap(list) {   // chord changes heard within a tenth of a second of a beat are moved onto it
   for (let i = 1; i < list.length; i++) { const t = list[i].start, b = grid.beats.reduce((p, q) => Math.abs(q / FRAME - t) < Math.abs(p / FRAME - t) ? q : p) / FRAME; if (Math.abs(b - t) < 1.1 && b > list[i - 1].start && b < list[i].end) list[i].start = list[i - 1].end = b; }
@@ -557,12 +566,12 @@ function snap(list) {   // chord changes heard within a tenth of a second of a b
 const beatEdit = how => { keepEdits(); grid = regrid(grid, how); settleChart(false); };
 $('half').onclick = () => beatEdit('half'); $('double').onclick = () => beatEdit('double'); $('shift').onclick = () => beatEdit('shift'); $('signature').onchange = e => beatEdit(+e.target.value);
 $('tonic').replaceChildren(...ROOTS.map((n, i) => new Option(n, i))); $('tonic').onchange = $('mode').onchange = () => { keepEdits(); const mode = $('mode').value; key = { tonic: +$('tonic').value, mode, minor: ['minor', 'dorian', 'phrygian'].includes(mode) }; settleChart(false); };
-$('clues').onchange = () => { keepEdits(); settleChart(false); };
+$('clues').onchange = $('slashes').onchange = () => { keepEdits(); settleChart(false); };
 
 // ---- options, saving, export ----
 $('stay').onchange = e => { worker.postMessage({ type: 'stay', stay: +e.target.value }); save(); };
 $('net').onchange = e => { ready = false; buttons(); worker.postMessage({ type: 'load', net: e.target.value }); save(); };
-function save() { try { localStorage.setItem(KEY, JSON.stringify({ stay: $('stay').value, net: $('net').value, mic: micId, chart, now, mix, key, clues: $('clues').value, grid: grid && { ...grid, beats: grid.beats.map(b => +b.toFixed(3)), strong: grid.strong.map(b => +b.toFixed(2)) } })); } catch { } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ stay: $('stay').value, net: $('net').value, mic: micId, chart, now, mix, key, clues: $('clues').value, slashes: $('slashes').value, grid: grid && { ...grid, beats: grid.beats.map(b => +b.toFixed(3)), strong: grid.strong.map(b => +b.toFixed(2)) } })); } catch { } }
 // ---- songs saved as files ----
 // name.crda is the recording as it was heard, compressed: an ordinary Ogg Opus file. name.crd is JSON with the chords, beats, key and edits, and what the engine heard, so that work can go on from there.
 const BAD = /[\\/:*?"<>|\u0000-\u001f]/g, today = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `Song ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}`; };
@@ -575,10 +584,11 @@ function keepRow() {
 }
 $('title').oninput = keepRow; let busySaving = '';
 const squeeze = post => { let s = ''; for (let i = 0; i < post.length; i++) s += String.fromCharCode(Math.round(Math.sqrt(Math.max(0, Math.min(1, post[i]))) * 255)); return btoa(s); };   // a byte for each probability
+const bytes64 = x => { let s = ''; for (const v of x) s += String.fromCharCode(v); return btoa(s); };
 const spread = t => Float32Array.from(atob(t), c => (c.charCodeAt(0) / 255) ** 2);
 function crd(name) {
   return JSON.stringify({ format: 'chorde', version: 2, sound: name + '.crda', saved: new Date().toISOString(), source, seconds: rec.buffer.duration, gain: rec.gain, frame: FRAME, spans: rec.spans, parts, chart, now, grid, key,
-    heard: heard && { labels, plain: heard.plain, post: squeeze(heard.post) } });
+    heard: heard && { labels, plain: heard.plain, post: squeeze(heard.post), low: heard.low && bytes64(heard.low) } });
 }
 async function saveSong(want) {   // true once both files are safe
   if (!rec?.buffer || busySaving || finding) return false; pause(); let name = want.replace(BAD, ' ').replace(/ +/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 80) || today(); const old = saved?.name === name; const { buffer } = rec, id = session, sig = state();
@@ -609,7 +619,7 @@ async function openSong(text, sound) {
   const peaks = new Float32Array(Math.ceil(raw.length / 512)); for (let i = 0; i < raw.length; i++) { const v = Math.abs(raw[i]), k = i >> 9; if (v > peaks[k]) peaks[k] = v; }
   wave = at.flatMap(([s, e]) => Array.from({ length: Math.round((e - s) * per) }, (_, i) => s < 0 ? 0 : peaks[Math.round(s * per) + i] || 0)); wave.rate = per; wave.top = peaks.reduce((a, b) => Math.max(a, b), 0);
   rec = { buffer, packed, spans: at, gain: o.gain || 1 }; chart = o.chart; now = o.now || Math.ceil(o.chart.at(-1).end); grid = o.grid || null; key = o.key || null; parts = o.parts || null; source = o.source || 'saved song'; tail = []; started = true; head = 0;
-  heard = null; if (o.heard) { labels = o.heard.labels; heard = { post: spread(o.heard.post), C: labels.length, plain: o.heard.plain }; }
+  heard = null; if (o.heard) { labels = o.heard.labels; heard = { post: spread(o.heard.post), C: labels.length, low: o.heard.low && Uint8Array.from(atob(o.heard.low), c => c.charCodeAt(0)), plain: o.heard.plain }; }
   saved = { name: (o.sound || 'Song').replace(/\.crda$/i, ''), sig: state() }; version++; $('seek').max = length(); $('seek').value = 0; pick(-1); save(); buttons(); render(); position(); show('N', 1); $('chord').textContent = 'Ready to play'; $('sub').textContent = 'Tap Play, or tap any chord below to correct it'; $('stage').scrollIntoView();
 }
 async function copy(b, text) { const was = b.textContent; try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Copy blocked'; } setTimeout(() => b.textContent = was, 1500); }
@@ -623,6 +633,6 @@ $('copy').onclick = e => copy(e.target, grid ? barChart() : chart.filter(s => !n
 $('clear').onclick = () => guard(clearAll);
 function clearAll() { pause(); newSong(); session++; finding = false; rec = grid = key = heard = null; wave = []; head = null; $('chord').className = 'idle'; $('chord').textContent = INVITE; $('sub').textContent = ''; tail = []; chart = []; sel = -1; $('edit').hidden = true; save(); render(); facts(); }
 try {
-  const o = JSON.parse(localStorage.getItem(KEY)); if (o) { $('stay').value = o.stay; if (o.net !== $('net').value) { $('net').value = o.net; $('net').onchange({ target: $('net') }); } micId = o.mic || ''; chart = o.chart || []; now = o.now || 0; Object.assign(mix, o.mix); grid = o.grid || null; if (chart.length) head = 0; key = o.key || null; $('clues').value = o.clues || 'on'; started = chart.length > 0; }
+  const o = JSON.parse(localStorage.getItem(KEY)); if (o) { $('stay').value = o.stay; if (o.net !== $('net').value) { $('net').value = o.net; $('net').onchange({ target: $('net') }); } micId = o.mic || ''; chart = o.chart || []; now = o.now || 0; Object.assign(mix, o.mix); grid = o.grid || null; if (chart.length) head = 0; key = o.key || null; $('clues').value = o.clues || 'on'; $('slashes').value = o.slashes || 'on'; started = chart.length > 0; }
 } catch { }
 facts(); buttons(); render(); $('seek').max = length(); listMics(); new ResizeObserver(draw).observe(cv); new ResizeObserver(drawEditor).observe(over);

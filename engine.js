@@ -2,6 +2,8 @@
 // audio -> 22.05 kHz -> log constant-Q frames (as BTC was trained on) -> BTC over the last 10 s
 //   -> a quick label for the screen, and a better label for the history once ~1.5 s more has been heard.
 
+import { LOW, lowEnd } from './bass.js';
+
 export const SR = 22050, HOP = 2048, FRAME = HOP / SR;
 const BINS = 144, WIN = 108;
 const TAIL = 1364;            // samples heard after the newest frame's centre, as in BTC's training clips
@@ -69,7 +71,7 @@ export class Engine {
     this.rs = new Resampler(sampleRate); this.run = run; this.labels = labels(net); this.C = this.labels.length; this.NONE = this.C - 1;
     this.stay = stay; this.y = new Float32Array(1 << 17); this.base = 0; this.len = 0;   // y holds samples base..base+len
     this.feat = []; this.level = []; this.tone = []; this.next = 0;   // per frame: features, loudness; index of next frame
-    this.sum = []; this.cnt = []; this.prov = [];
+    this.sum = []; this.cnt = []; this.prov = []; this.low = [];
     this.alpha = new Float64Array(this.C).fill(1 / this.C); this.post = []; this.seen = -1; this.path = []; this.done = 0; kernels();
   }
   // Feed audio. Resolves to an update for the screen, or null if no new frame was completed.
@@ -96,6 +98,7 @@ export class Engine {
         F.re[b] += re; F.im[b] += im; F.mag[b] = Math.hypot(F.re[b], F.im[b]);
       }
     }
+    if (t >= OPEN) this.low[t - OPEN] = lowEnd(this.feat[t - OPEN].mag);   // complete by now
     if (t > WIN + 8) this.feat[t - WIN - 8] = undefined;
     this.tone[t] = this.tonality(t);
   }
@@ -151,6 +154,8 @@ export class Engine {
   average(i) { const k = this.cnt[i]; return k ? this.sum[i].map(v => v / k) : this.prov[i]; }
   // chord probabilities of every frame so far, one row per frame, for the pass made after listening stops
   posteriors() { const T = this.path.length, P = new Float32Array(T * this.C); for (let i = 0; i < T; i++) P.set(this.post[i] || this.average(i), i * this.C); return P; }
+  // the low end of every frame, for finding bass notes
+  lows() { const T = this.path.length, o = new Uint8Array(T * LOW); for (let i = 0; i < T; i++) o.set(this.low[i] || lowEnd(this.feat[i].mag), i * LOW); return o; }
   // history labels: best path over the frames that are still open
   smooth(t) {
     const C = this.C, s = Math.log(.7), w = Math.log(.3 / (C - 1)), from = this.done, back = []; let d = new Float64Array(C);

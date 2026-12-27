@@ -34,7 +34,7 @@ button:focus-visible,select:focus-visible,.file:focus-within{outline:3px solid v
 #chart button{border:0;color:#1d1a16;padding:6px 12px 7px;text-align:left;line-height:1.15;border-radius:8px}#chart b{display:block;font-size:22px}#chart small{font-size:13px;font-variant-numeric:tabular-nums}
 #chart .n{background:transparent!important;color:var(--soft);border:1.5px dashed var(--line)}#chart .ed b::after{content:' ✓';font-size:14px}#chart .on{outline:3px solid var(--ink);outline-offset:2px}
 #empty{color:var(--soft);margin:0;max-width:60ch}
-#edit{scroll-margin:12px 0 100px;border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:0 0 16px}#edit p{margin:0 0 10px;font-weight:700}#edit .acts+.acts{margin-top:10px}#roots button{width:52px;padding:8px 0;text-align:center}
+#edit{scroll-margin:12px 0 100px;border:1.5px solid var(--line);border-radius:14px;padding:14px;margin:0 0 16px}#edit p{margin:0 0 10px;font-weight:700}#edit .acts+.acts{margin-top:10px}#roots button,#basses button{width:52px;padding:8px 0;text-align:center}
 [aria-pressed=true]{background:var(--ink)!important;color:var(--bg)!important}
 #player{border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:0 0 24px;display:grid;gap:8px 12px;grid-template-columns:112px minmax(0,1fr);align-items:center}
 #player>button{font-weight:500;padding:8px 4px}#track{grid-column:1/-1;display:flex;align-items:center;gap:10px}#time{flex:none;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
@@ -89,7 +89,7 @@ input[type=text]{font:inherit;color:inherit;background:var(--bg);min-height:44px
 <details id="stretch"><summary>Mark a different part</summary><p class="note">The shaded part of the sound is what is listened to again, or renamed below.</p>
 <div class="end" role="group" aria-label="From"><b>From</b><button data-part="a" data-by="-1" aria-label="Start earlier">−</button><output id="pfrom"></output><button data-part="a" data-by="1" aria-label="Start later">+</button></div>
 <div class="end" role="group" aria-label="To"><b>To</b><button data-part="b" data-by="-1" aria-label="End earlier">−</button><output id="pto"></output><button data-part="b" data-by="1" aria-label="End later">+</button></div></details>
-<div class="acts" id="roots"></div><div class="acts" id="quals"></div>
+<div class="acts" id="roots"></div><div class="acts" id="quals"></div><div class="acts" id="basses"></div>
 <div class="acts"><button id="merge">Merge with previous</button><button id="revert">Back to the first guess</button><button id="close">Done</button></div></section>
 <div class="top"><h2>Chord chart</h2><div class="acts"><button id="copy" disabled>Copy chart</button><button id="clear" disabled>Clear</button></div></div>
 <p id="empty">Chords collect here as they are heard. Tap one to correct it. The chart settles about two seconds behind the music, and is more accurate than the live display.</p>
@@ -99,6 +99,7 @@ input[type=text]{font:inherit;color:inherit;background:var(--bg);min-height:44px
 <label>Chord types<select id="net"><option value="triads" selected>Major and minor</option><option value="extended">Sevenths, sus, dim and more (less reliable)</option></select></label>
 <label>Microphone<select id="mic"><option value="">Automatic: avoids Bluetooth</option></select><small id="used"></small></label>
 <label>Beat and key as clues<select id="clues"><option value="on" selected>On: chords prefer beats and the key</option><option value="off">Off: chords exactly as heard</option></select></label>
+<label>Slash chords<select id="slashes"><option value="on" selected>On: C/E, only where the bass note is clear and lasts</option><option value="off">Off: chord names only</option></select></label>
 <div><small>Sound is analysed on this device and never leaves it. The chart is saved in this browser. The recording (up to 10 minutes) is held in memory for playback, until you start again or close the page, unless you save it.</small></div>
 </section>
 <details id="about"><summary>About</summary>

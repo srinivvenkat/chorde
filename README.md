@@ -6,6 +6,7 @@ Hears the chords in a song playing nearby and writes them down as it goes. It ru
 
 - Live chord from the microphone, another browser tab (Chrome, Edge or Opera on a computer), a recording or a built-in demo
 - Chord chart that can be corrected, or copied bar by bar
+- Slash chords such as C/E, shown where another bass note than the root is clear and stays for two beats or more; this can be turned off
 - Tempo, time signature, key and mode, with bar lines over the sound wave
 - Playback of the recording and the detected chords (on a piano), each with its own volume, and a metronome
 - Wrong chord? Mark it, or any stretch, and the engine listens again a few semitones up and down, with the wrong chord ruled out
@@ -27,6 +28,7 @@ No build step. Serve the folder and open it on `localhost`, for example `python3
 | `index.html`, `app.js` | Screen, microphone, chart, playback controls |
 | `worker.js`, `engine.js` | Sound to chord labels. `engine.js` uses no browser APIs, so it can be ported |
 | `beat-worker.js`, `beats.js` | Beats, bars, key, and settling the chart with them |
+| `bass.js` | The bass note under each chord, from the engine's own low notes |
 | `opus.js` | Compressing a recording into an Ogg Opus file |
 | `chords.js`, `player.js` | Chord notes and voicings, sampled playback |
 | `models/`, `sounds/`, `fonts/`, `vendor/` | Models, instrument samples, typeface, ONNX Runtime |

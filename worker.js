@@ -39,7 +39,7 @@ onmessage = async ({ data: m }) => {
     }
     if (m.type === 'audio') { queue.push(m.x); pump(); }
     if (m.type === 'stay' && engine) engine.stay = m.stay;
-    if (m.type === 'stop') { while (busy || queue.length) await new Promise(r => setTimeout(r, 20)); const P = engine?.posteriors(); postMessage({ type: 'stopped', post: P }, P ? [P.buffer] : []); }
+    if (m.type === 'stop') { while (busy || queue.length) await new Promise(r => setTimeout(r, 20)); const P = engine?.posteriors(), low = engine?.lows(); postMessage({ type: 'stopped', post: P, low }, P ? [P.buffer, low.buffer] : []); }
     if (m.type === 'again') {   // the same sound a few semitones higher or lower, by calling its sample rate something else; the answers are moved back
       const s = await session(m.net), heard = [];
       for (const k of m.shifts) {
