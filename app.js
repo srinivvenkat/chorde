@@ -1,5 +1,6 @@
 import { ROOTS, NOTES, split, none, plain, bassOf } from './chords.js';
 import { LOW, basses } from './bass.js';
+import { RISE, align, again } from './align.js';
 import { loadPiano, strike, strikes, click } from './player.js';
 import { pack, unpack } from './opus.js';
 import { keys, chordWeights, rechart, regrid, keyFit } from './beats.js';
@@ -10,7 +11,7 @@ const QUICK = ['', 'm', '7', 'maj7', 'm7', 'sus2', 'sus4', 'dim', 'aug'];
 let labels = [], chart = [], tail = [], info = {}, now = 0, sel = -1, running = null, ready = false, started = false;
 let rec = null;                 // what was heard, kept in memory only: { rate, parts, n } then { buffer, gain, spans }: spans are the stretches in use, in seconds
 let grid = null, key = null;     // beats and bars; the home note and mode
-let heard = null;               // the engine's raw result, for settling the chart again: { post, C, low, plain }
+let heard = null;               // the engine's raw result, for settling the chart again: { post, C, low, plain, rise }
 let wave = [];                  // loudness peaks, 512 samples each
 let session = 0, finding = false, version = 0;
 let source = '';                // where the last sound came from
@@ -46,7 +47,8 @@ beatWorker.onerror = () => { finding = false; facts(); };
 beatWorker.onmessage = ({ data: m }) => {
   if (m.type === 'live' && running) { grid = m.grid; facts(); }
   if (m.type === 'left') { $('finding').textContent = `Finding the beat, ${Math.round(m.part * 100)}%`; }
-  if (m.type === 'grid' && m.id === session && !running) { finding = false; grid = m.grid; settleChart(); }
+  if (m.type === 'grid' && m.id === session && !running) { finding = false; grid = m.grid; if (heard) heard.rise = m.rise; settleChart(); }
+  if (m.type === 'rise') gotAttacks(m.rise);
   if (m.type === 'error') { finding = false; facts(); fail('Beat detection stopped: ' + m.message); }
 };
 
@@ -179,7 +181,7 @@ $('again2').onclick = async () => {
     if (grid) for (let i = 1; i < list.length; i++) { const t = list[i].start, near = grid.beats.reduce((p, q) => Math.abs(q / FRAME - t) < Math.abs(p / FRAME - t) ? q : p) / FRAME; if (Math.abs(near - t) < 1.1 && near > list[i - 1].start && near < list[i].end) list[i].start = list[i - 1].end = near; }
     for (const p of list) p.no = [...new Set(under.filter(s => s.end > p.start + 1 && s.start < p.end - 1).flatMap(s => [...wrong(s)]))];
   }
-  list = list.flatMap(spelled);
+  list = list.flatMap(spelled); if (heard.rise) align(list, heard.rise, grid?.beats);
   const say = l => l.map(s => none(s.label) ? 'no chord' : s.label).join(', '); paint(list, `Now ${say(list)}. It was ${say(under)}.`);
 };
 
@@ -349,7 +351,7 @@ async function rechord() {   // after a start, or a correction: plan the chords 
   try { samples = await sounds(); } catch (e) { return fail('The piano sounds could not be loaded: ' + e.message); }
   if (playing !== p) return;
   p.voices.forEach(v => v.stop()); p.voices = []; const t = place();
-  p.samples = samples; p.list = strikes(segments()).filter(s => s.t + s.dur > t + .05).map(s => s.t < t ? { ...s, t, dur: s.t + s.dur - t } : s);
+  p.samples = samples; p.list = strikes(segments().map(s => ({ ...s, again: heard?.rise ? again(heard.rise, s.t, s.end, s.label, grid?.beats) : [] }))).filter(s => s.t + s.dur > t + .05).map(s => s.t < t ? { ...s, t, dur: s.t + s.dur - t } : s);
   p.clicks = grid ? grid.beats.map((b, i) => [b, !grid.phase[i]]).filter(([b]) => b > t) : []; schedule();
 }
 function schedule() {   // hands the next half second to the audio clock, which keeps exact time
@@ -411,7 +413,7 @@ function arrange(list) {   // rebuilds the song from stretches of itself, [from,
   const N = Math.ceil(L / FRAME), from = Array.from({ length: N }, (_, i) => { const t = source(i * FRAME); return t < 0 ? -1 : Math.round(t / FRAME); });
   const inner = from.map((k, i) => { if (k < 0) return k; const t = k * FRAME, p = list.find((p, j) => typeof p !== 'number' && i * FRAME >= at[j] - 1e-6 && i * FRAME < at[j] + p[1] - p[0]); return p && p[1] - p[0] > .4 ? Math.round(Math.max(p[0] && p[0] + .1, Math.min(p[1] - .1, t)) / FRAME) : k; });   // what was heard right at a cut still belongs to the chord beyond it
   const rows = (x, w, silent, from) => { const o = new x.constructor(N * w), last = x.length / w - 1; from.forEach((k, i) => { if (k >= 0) { k = Math.min(k, last); o.set(x.subarray(k * w, (k + 1) * w), i * w); } else if (silent >= 0) o[i * w + silent] = 1; }); return o; };
-  chart = pieces(chart); if (heard) heard = { ...heard, post: rows(heard.post, heard.C, heard.C - 1, inner), low: heard.low && rows(heard.low, LOW, -1, inner), plain: pieces(heard.plain) };   // the last label is no chord
+  chart = pieces(chart); if (heard) heard = { ...heard, post: rows(heard.post, heard.C, heard.C - 1, inner), low: heard.low && rows(heard.low, LOW, -1, inner), rise: heard.rise && rows(heard.rise, RISE, -1, inner), plain: pieces(heard.plain) };   // the last label is no chord
   now = N - 1;
   if (wave.rate) { const per = wave.rate, w = Array.from({ length: Math.round(L * per) }, (_, i) => { const t = source(i / per); return t < 0 ? 0 : wave[Math.round(t * per)] || 0; }); wave = Object.assign(w, { rate: per, top: wave.top }); }
   if (grid) {
@@ -549,7 +551,7 @@ function settleChart(newKey = true) {
     const L = labels.map(split), fixed = chart.filter(s => s.label !== s.found); let next = heard.plain.map(s => ({ ...s, label: s.found }));
     if (newKey) { const e = heard.plain.map(s => split(s.found)).filter(r => r[0] >= 0).map(([r, q]) => r * 2 + (/^(m(?!aj)|dim)/.test(q) ? 1 : 0)); key = keys(chordWeights(heard.post, L), [e[0], e.at(-1)])[0] || null; }
     if ($('clues').value === 'on') { next = []; rechart(heard.post, L, grid, key).forEach((c, t) => add(next, t, labels[c])); if (grid) snap(next); }
-    next = next.flatMap(spelled);
+    next = next.flatMap(spelled); if (heard.rise) align(next, heard.rise, $('clues').value === 'on' && grid ? grid.beats : []);
     for (const f of fixed) next = next.flatMap(s => { let a = Math.max(s.start, f.start), b = Math.min(s.end, f.end); if (b > a) { if (a - s.start < 2) a = s.start; if (s.end - b < 2) b = s.end; } return b <= a ? [s] : [{ ...s, end: a }, { start: a, end: b, found: s.found, label: f.label, no: f.no }, { ...s, start: b }].filter(p => p.end - p.start > .01); });
     chart = []; for (const s of next) { const p = chart.at(-1); if (p && p.label === s.label && p.end === s.start) p.end = s.end; else chart.push(s); }
   }
@@ -588,7 +590,7 @@ const bytes64 = x => { let s = ''; for (const v of x) s += String.fromCharCode(v
 const spread = t => Float32Array.from(atob(t), c => (c.charCodeAt(0) / 255) ** 2);
 function crd(name) {
   return JSON.stringify({ format: 'chorde', version: 2, sound: name + '.crda', saved: new Date().toISOString(), source, seconds: rec.buffer.duration, gain: rec.gain, frame: FRAME, spans: rec.spans, parts, chart, now, grid, key,
-    heard: heard && { labels, plain: heard.plain, post: squeeze(heard.post), low: heard.low && bytes64(heard.low) } });
+    heard: heard && { labels, plain: heard.plain, post: squeeze(heard.post), low: heard.low && bytes64(heard.low), aligned: !!heard.rise } });
 }
 async function saveSong(want) {   // true once both files are safe
   if (!rec?.buffer || busySaving || finding) return false; pause(); let name = want.replace(BAD, ' ').replace(/ +/g, ' ').replace(/^[ .]+|[ .]+$/g, '').slice(0, 80) || today(); const old = saved?.name === name; const { buffer } = rec, id = session, sig = state();
@@ -606,6 +608,18 @@ function guard(then) {   // before a song goes: offer to save it
 }
 $('stay2').onclick = () => $('ask').close();
 $('choose').onclick = () => $('open').click();
+// The starts of notes are not kept in the file. They are found again from the sound, as it is arranged now.
+let sought = null;   // the arrangement that was sent off, and whether the chords still have to be moved to them
+function seekAttacks(move) {
+  if (!heard || !rec?.buffer) return; const rate = rec.buffer.sampleRate, y = rec.buffer.getChannelData(0), x = new Float32Array(Math.ceil(length() * rate)); let t = 0;
+  for (const [s, e] of rec.spans) { if (s >= 0) x.set(y.subarray(Math.round(s * rate), Math.min(Math.round(e * rate), Math.round(s * rate) + x.length - Math.round(t * rate))), Math.round(t * rate)); t += e - s; }
+  sought = { spans: rec.spans, move }; beatWorker.postMessage({ type: 'rise', x, sampleRate: rate }, [x.buffer]);
+}
+function gotAttacks(rise) {
+  const s = sought; sought = null; if (!s || running || !heard || heard.rise) return; if (rec?.spans !== s.spans) return seekAttacks(s.move);
+  heard.rise = rise; if (s.move) { const kept = saved?.sig === state(); align(chart, rise, grid?.beats); if (kept) saved.sig = state(); version++; save(); render(); }   // saved before chords were moved to their attack
+  rechord();
+}
 async function openSong(text, sound) {
   let o, buffer, packed;
   try {
@@ -620,7 +634,7 @@ async function openSong(text, sound) {
   wave = at.flatMap(([s, e]) => Array.from({ length: Math.round((e - s) * per) }, (_, i) => s < 0 ? 0 : peaks[Math.round(s * per) + i] || 0)); wave.rate = per; wave.top = peaks.reduce((a, b) => Math.max(a, b), 0);
   rec = { buffer, packed, spans: at, gain: o.gain || 1 }; chart = o.chart; now = o.now || Math.ceil(o.chart.at(-1).end); grid = o.grid || null; key = o.key || null; parts = o.parts || null; source = o.source || 'saved song'; tail = []; started = true; head = 0;
   heard = null; if (o.heard) { labels = o.heard.labels; heard = { post: spread(o.heard.post), C: labels.length, low: o.heard.low && Uint8Array.from(atob(o.heard.low), c => c.charCodeAt(0)), plain: o.heard.plain }; }
-  saved = { name: (o.sound || 'Song').replace(/\.crda$/i, ''), sig: state() }; version++; $('seek').max = length(); $('seek').value = 0; pick(-1); save(); buttons(); render(); position(); show('N', 1); $('chord').textContent = 'Ready to play'; $('sub').textContent = 'Tap Play, or tap any chord below to correct it'; $('stage').scrollIntoView();
+  saved = { name: (o.sound || 'Song').replace(/\.crda$/i, ''), sig: state() }; version++; $('seek').max = length(); $('seek').value = 0; pick(-1); save(); buttons(); render(); position(); show('N', 1); $('chord').textContent = 'Ready to play'; $('sub').textContent = 'Tap Play, or tap any chord below to correct it'; $('stage').scrollIntoView(); seekAttacks(!o.heard?.aligned);
 }
 async function copy(b, text) { const was = b.textContent; try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Copy blocked'; } setTimeout(() => b.textContent = was, 1500); }
 function barChart() {   // four bars to a line; % means the chord from the bar before goes on

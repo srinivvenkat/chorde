@@ -2,8 +2,9 @@
 import * as ort from './vendor/onnxruntime/ort.wasm.min.mjs';
 import { Resampler } from './engine.js';
 import { Mel, Tracker, grid, changeOf, FPS } from './beats.js';
+import { Attacks } from './align.js';
 
-const here = f => new URL(f, import.meta.url).href; let session, rs, mel, tracker, queue = Promise.resolve(), busy = false;
+const here = f => new URL(f, import.meta.url).href; let session, rs, mel, tracker, attacks, queue = Promise.resolve(), busy = false;
 async function load() {
   ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = { mjs: here('vendor/onnxruntime/ort-wasm-simd-threaded.mjs'), wasm: here('vendor/onnxruntime/ort-wasm-simd-threaded.wasm') };
   return ort.InferenceSession.create(here('models/beats.onnx'), { executionProviders: ['wasm'] });
@@ -16,12 +17,15 @@ async function live(t) {   // one stretch at a time, and a reading from the last
 onmessage = async ({ data: m }) => {
   try {
     if (m.type === 'load') { await (session ||= load()); postMessage({ type: 'loaded' }); }
-    if (m.type === 'start') { rs = new Resampler(m.sampleRate); mel = new Mel(); tracker = new Tracker(run); mel.rows = tracker.rows; }
-    if (m.type === 'audio') { mel.push(Float32Array.from(rs.push(m.x))); live(tracker).catch(fail); }
+    if (m.type === 'start') { rs = new Resampler(m.sampleRate); mel = new Mel(); tracker = new Tracker(run); mel.rows = tracker.rows; attacks = new Attacks(); }
+    if (m.type === 'audio') { const x = Float32Array.from(rs.push(m.x)); mel.push(x); attacks.push(x); live(tracker).catch(fail); }
     if (m.type === 'finish') {
       const t = tracker; while (busy) await new Promise(r => setTimeout(r, 30));
       while (t === tracker && await t.step(true)) postMessage({ type: 'left', part: t.end / t.rows.length });
-      if (t === tracker) postMessage({ type: 'grid', id: m.id, grid: t.beat.length ? grid({ beat: t.beat, down: t.down }, { change: m.post && changeOf(m.post, m.C) }) : null });
+      if (t === tracker) postMessage({ type: 'grid', id: m.id, rise: attacks.rise(), grid: t.beat.length ? grid({ beat: t.beat, down: t.down }, { change: m.post && changeOf(m.post, m.C) }) : null });
+    }
+    if (m.type === 'rise') {   // a song that was opened: all of its sound at once
+      const r = new Resampler(m.sampleRate), a = new Attacks(); for (let i = 0; i < m.x.length; i += 8192) a.push(Float32Array.from(r.push(m.x.subarray(i, i + 8192)))); postMessage({ type: 'rise', rise: a.rise() });
     }
   } catch (e) { fail(e); }
 };

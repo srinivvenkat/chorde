@@ -1,20 +1,17 @@
 // Plays chords on a sampled piano. Works in a live or an offline audio context.
 import { voicing } from './chords.js';
 
-const FILES = { C2: 36, E2: 40, Ab2: 44, C3: 48, E3: 52, Ab3: 56, C4: 60, E4: 64, Ab4: 68, C5: 72, E5: 76 };
-const LOUD = 3.2, FADE = .16, HOLD = 2.4;   // loudness, seconds of fade out, longest time before playing again
+const FILES = { Ds2: 39, Fs2: 42, A2: 45, C3: 48, Ds3: 51, Fs3: 54, A3: 57, C4: 60, Ds4: 63, Fs4: 66, A4: 69, C5: 72, Ds5: 75 };
+const LOUD = 1.28, FADE = .25;   // loudness, seconds of fade out
 export async function loadPiano(ctx, base = document.baseURI) {
   return Promise.all(Object.entries(FILES).map(async ([n, midi]) => {
     const r = await fetch(new URL(`sounds/piano-${n}.mp3`, base)); if (!r.ok) throw new Error(`sound ${n}: ${r.status}`);
     return { midi, buffer: await ctx.decodeAudioData(await r.arrayBuffer()) };
   }));
 }
-// segments: [{ t, end, label }] in seconds -> one entry for each time the piano plays
+// segments: [{ t, end, label, again }] in seconds -> one entry for each time the piano plays: when the chord comes in, and when the song itself plays it again
 export function strikes(segments) {
-  return segments.flatMap(({ t, end, label }) => {
-    const n = Math.ceil((end - t) / HOLD), d = (end - t) / n;
-    return Array.from({ length: n }, (_, i) => ({ t: t + i * d, dur: d, label }));
-  });
+  return segments.flatMap(({ t, end, label, again = [] }) => [t, ...again].map((at, i, all) => ({ t: at, dur: (all[i + 1] ?? end) - at, label })));
 }
 export function strike(ctx, out, samples, label, when, dur) {   // plays one chord. Returns a function that silences them early
   const nodes = voicing(label).map(note => {

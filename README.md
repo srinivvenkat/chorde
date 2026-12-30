@@ -28,6 +28,7 @@ No build step. Serve the folder and open it on `localhost`, for example `python3
 | `index.html`, `app.js` | Screen, microphone, chart, playback controls |
 | `worker.js`, `engine.js` | Sound to chord labels. `engine.js` uses no browser APIs, so it can be ported |
 | `beat-worker.js`, `beats.js` | Beats, bars, key, and settling the chart with them |
+| `align.js` | When notes start: moves each chord to where it is played, and finds where it is played again |
 | `bass.js` | The bass note under each chord, from the engine's own low notes |
 | `opus.js` | Compressing a recording into an Ogg Opus file |
 | `chords.js`, `player.js` | Chord notes and voicings, sampled playback |
@@ -42,6 +43,6 @@ Chorde's own code and artwork are under the [MIT License](LICENSE). The parts li
 
 - Chord model: [BTC](https://github.com/jayg996/BTC-ISMIR19) (Park et al., ISMIR 2019), MIT. Converted to ONNX from [these weights](https://huggingface.co/puar-playground/btc-chord), half precision.
 - Beat model: [Beat This!](https://github.com/CPJKU/beat_this) small0 (Foscarin et al., ISMIR 2024), MIT. From [this ONNX export](https://huggingface.co/jenila-ai/beat-this-small0-onnx), half precision.
-- Instrument samples: FluidR3 by Frank Wen, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/us/), from [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts).
+- Piano: Salamander Grand Piano V3 by Alexander Holm, a Yamaha C5, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), from [sfzinstruments](https://github.com/sfzinstruments/SalamanderGrandPiano). Shortened and converted; the changes are listed in `sounds/LICENSE.txt`.
 - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.20.1, MIT.
 - Typeface: [Familjen Grotesk](https://github.com/Familjen-Sthlm/Familjen-Grotesk), SIL Open Font License 1.1.
